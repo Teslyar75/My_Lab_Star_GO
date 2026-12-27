@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My_Lab_Star_GO — Лаунчер</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main class="launcher-shell">
+    <section class="left-col">
+      <div class="section-block">
+        <div class="section-title cyan">СЕРВЕР</div>
+        <div class="radio-group" id="dbModeGroup">
+          <label class="radio-option">
+            <input type="radio" name="dbMode" value="sqlite" checked />
+            <span class="radio-dot"></span>
+            <span class="radio-label">SQLite (без Docker) — один на оба приложения</span>
+          </label>
+          <label class="radio-option">
+            <input type="radio" name="dbMode" value="postgres" />
+            <span class="radio-dot"></span>
+            <span class="radio-label">PostgreSQL (локальный или Docker)</span>
+          </label>
+        </div>
+        <div class="status-line" id="serverStatus">Не запущен — поднимется вместе с приложением</div>
+      </div>
+
+      <div class="section-block apps-block">
+        <div class="section-title cyan">ПРИЛОЖЕНИЕ</div>
+
+        <div class="app-item">
+          <button type="button" class="app-card" id="webCard" data-app="web">
+            <span class="app-card-title">My_Lab_Star_GO — Веб</span>
+            <span class="app-card-badge" id="webBadge"></span>
+          </button>
+          <div class="status-row">
+            <span class="status-line" id="webStatus">Не запущено</span>
+            <button type="button" class="inline-link hidden" id="webOpenBtn">Открыть</button>
+          </div>
+        </div>
+
+        <div class="app-item">
+          <button type="button" class="app-card" id="mobileCard" data-app="mobile">
+            <span class="app-card-title">My_Lab_Star_GO — Мобильное (Expo)</span>
+            <span class="app-card-badge" id="mobileBadge"></span>
+          </button>
+          <div class="status-row">
+            <span class="status-line" id="mobileStatus">Не запущено</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bottom-block">
+        <div class="summary-line" id="pcSummary">Компьютер: процессор 0%, свободно 0.0 из 0.0 ГБ памяти</div>
+        <div class="actions-row">
+          <button type="button" class="action-btn" id="logsToggleBtn">Логи</button>
+          <button type="button" class="action-btn" id="stopAllBtn" disabled>Остановить всё</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="right-col">
+      <div class="chart-block">
+        <div class="section-title white">ПРОЦЕССОР</div>
+        <div class="chart-legend">
+          <span class="legend-item"><span class="legend-dash blue"></span>Компьютер <span id="cpuPcVal">0%</span></span>
+          <span class="legend-item"><span class="legend-dash orange"></span>Сервер <span id="cpuSrvVal">0%</span></span>
+          <span class="legend-item"><span class="legend-dash green"></span>Приложения <span id="cpuAppVal">0%</span></span>
+        </div>
+        <div class="chart-canvas-wrap">
+          <canvas id="cpuChart"></canvas>
+        </div>
+      </div>
+
+      <div class="chart-block">
+        <div class="section-title white">ОПЕРАТИВНАЯ ПАМЯТЬ</div>
+        <div class="chart-legend">
+          <span class="legend-item"><span class="legend-dash blue"></span>Компьютер <span id="ramPcVal">0.0 ГБ</span></span>
+          <span class="legend-item"><span class="legend-dash orange"></span>Сервер <span id="ramSrvVal">0.0 ГБ</span></span>
+          <span class="legend-item"><span class="legend-dash green"></span>Приложения <span id="ramAppVal">0.0 ГБ</span></span>
+        </div>
+        <div class="chart-canvas-wrap">
+          <canvas id="ramChart"></canvas>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <aside class="log-drawer hidden" id="logDrawer">
+    <div class="log-drawer-header">
+      <div class="log-tabs" id="logTabs">
+        <button type="button" class="log-tab active" data-source="all">Все</button>
+        <button type="button" class="log-tab" data-source="server">Сервер</button>
+        <button type="button" class="log-tab" data-source="web">Веб</button>
+        <button type="button" class="log-tab" data-source="mobile">Мобильное</button>
+      </div>
+      <div class="log-actions">
+        <button type="button" class="log-mini-btn" id="clearLogsBtn">Очистить</button>
+        <button type="button" class="log-mini-btn" id="closeLogsBtn">Закрыть</button>
+      </div>
+    </div>
+    <div class="log-body" id="logBody"></div>
+  </aside>
+
+  <script src="/app.js"></script>
+</body>
+</html>
