@@ -27,7 +27,7 @@ export default function TabsLayout() {
         headerShown: false,
         sceneStyle: { backgroundColor: COLORS.bg },
       }}
-      tabBar={({ state, navigation }) => (
+      tabBar={({ state, emitter, navigateToTab }) => (
         <View style={styles.bottomWrap}>
           <MiniPlayer />
           <View
@@ -44,13 +44,13 @@ export default function TabsLayout() {
                 <Pressable
                   key={route.key}
                   onPress={() => {
-                    const event = navigation.emit({
+                    const event = emitter.emit({
                       type: "tabPress",
                       target: route.key,
                       canPreventDefault: true,
                     });
                     if (!isFocused && !event.defaultPrevented) {
-                      navigation.navigate(route.name);
+                      navigateToTab(route.key);
                     }
                   }}
                   style={styles.tabItem}

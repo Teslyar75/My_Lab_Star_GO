@@ -1,4 +1,9 @@
-import { Audio, type AVPlaybackStatus } from "expo-av";
+import {
+  createAudioPlayer,
+  setAudioModeAsync,
+  type AudioPlayer,
+  type AudioStatus,
+} from "expo-audio";
 import { create } from "zustand";
 import { getAccessTokenSync, getServerOrigin } from "../api/client";
 import { playerApi } from "../api/endpoints";
@@ -31,24 +36,55 @@ interface PlayerState {
   stopAndClear: () => Promise<void>;
 }
 
-let activeSound: Audio.Sound | null = null;
+let activePlayer: AudioPlayer | null = null;
+let activeSubscription: { remove: () => void } | null = null;
 let audioModeConfigured = false;
 let loadSequence = 0;
 
 async function ensureAudioMode() {
   if (audioModeConfigured) return;
   try {
-    await Audio.setAudioModeAsync({
-      staysActiveInBackground: true,
-      playsInSilentModeIOS: true,
-      shouldDuckAndroid: true,
-      playThroughEarpieceAndroid: false,
+    await setAudioModeAsync({
+      shouldPlayInBackground: true,
+      playsInSilentMode: true,
+      interruptionMode: "duckOthers",
+      shouldRouteThroughEarpiece: false,
     });
     audioModeConfigured = true;
   } catch {
     // ignore on unsupported environments
   }
 }
+
+function releasePlayer(player: AudioPlayer | null, subscription: { remove: () => void } | null) {
+  try {
+    subscription?.remove();
+  } catch {
+    // ignore
+  }
+  if (!player) return;
+  try {
+    player.pause();
+  } catch {
+    // ignore
+  }
+  try {
+    player.remove();
+  } catch {
+    // ignore
+  }
+}
+
+function releaseActivePlayer() {
+  const player = activePlayer;
+  const subscription = activeSubscription;
+  activePlayer = null;
+  activeSubscription = null;
+  releasePlayer(player, subscription);
+}
+
+const toMillis = (seconds: number | undefined | null) =>
+  Number.isFinite(seconds) ? Math.max(0, Math.round((seconds as number) * 1000)) : 0;
 
 export function jamendoToTrack(jt: JamendoTrack): Track {
   return {
@@ -80,15 +116,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     await ensureAudioMode();
 
-    if (activeSound) {
-      const old = activeSound;
-      activeSound = null;
-      try {
-        await old.unloadAsync();
-      } catch {
-        // ignore
-      }
-    }
+    if (seq !== loadSequence) return;
+
+    releaseActivePlayer();
 
     const audioUrl = resolveMediaUrl(track.file_url, getServerOrigin());
     if (!audioUrl) {
@@ -99,37 +129,42 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     }
 
     try {
-      const onPlaybackStatusUpdate = (status: AVPlaybackStatus) => {
+      const onPlaybackStatusUpdate = (status: AudioStatus) => {
         if (seq !== loadSequence) return;
-        if (!status.isLoaded) {
-          if (status.error) {
-            set({ isLoading: false, isPlaying: false, error: status.error });
-          }
+        if (status.error) {
+          set({ isLoading: false, isPlaying: false, error: status.error });
           return;
         }
         set({
-          isPlaying: status.isPlaying,
-          isLoading: status.isBuffering && !status.isPlaying,
-          positionMillis: status.positionMillis ?? 0,
-          durationMillis: status.durationMillis ?? (track.duration || 0) * 1000,
+          isPlaying: status.playing,
+          isLoading: !status.isLoaded || (status.isBuffering && !status.playing),
+          positionMillis: toMillis(status.currentTime),
+          durationMillis: status.duration
+            ? toMillis(status.duration)
+            : (track.duration || 0) * 1000,
         });
-        if (status.didJustFinish && !status.isLooping) {
+        if (status.didJustFinish && !status.loop) {
           void get().next(true);
         }
       };
 
-      const { sound } = await Audio.Sound.createAsync(
+      const player = createAudioPlayer(
         { uri: audioUrl },
-        { shouldPlay: true, progressUpdateIntervalMillis: 500 },
+        { updateInterval: 500 }
+      );
+      const subscription = player.addListener(
+        "playbackStatusUpdate",
         onPlaybackStatusUpdate
       );
 
       if (seq !== loadSequence) {
-        await sound.unloadAsync();
+        releasePlayer(player, subscription);
         return;
       }
 
-      activeSound = sound;
+      activePlayer = player;
+      activeSubscription = subscription;
+      player.play();
       set({ isPlaying: true, isLoading: false });
 
       if (getAccessTokenSync() && !track.id.startsWith("jamendo:")) {
@@ -177,21 +212,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     togglePlayPause: async () => {
       const { currentTrack } = get();
       if (!currentTrack) return;
-      if (!activeSound) {
+      if (!activePlayer) {
         await loadAndPlayTrack(currentTrack);
         return;
       }
       try {
-        const status = await activeSound.getStatusAsync();
-        if (!status.isLoaded) {
-          await loadAndPlayTrack(currentTrack);
-          return;
-        }
-        if (status.isPlaying) {
-          await activeSound.pauseAsync();
+        if (activePlayer.playing) {
+          activePlayer.pause();
           set({ isPlaying: false });
         } else {
-          await activeSound.playAsync();
+          activePlayer.play();
           set({ isPlaying: true });
         }
       } catch {
@@ -204,10 +234,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       if (queue.length === 0) return;
 
       if (autoAdvance && repeatMode === "one" && currentTrack) {
-        if (activeSound) {
+        if (activePlayer) {
           try {
-            await activeSound.setPositionAsync(0);
-            await activeSound.playAsync();
+            await activePlayer.seekTo(0);
+            activePlayer.play();
             set({ isPlaying: true, positionMillis: 0 });
             return;
           } catch {
@@ -242,9 +272,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       const { queue, currentIndex, positionMillis } = get();
       if (queue.length === 0) return;
 
-      if (positionMillis > 3500 && activeSound) {
+      if (positionMillis > 3500 && activePlayer) {
         try {
-          await activeSound.setPositionAsync(0);
+          await activePlayer.seekTo(0);
           set({ positionMillis: 0 });
           return;
         } catch {
@@ -258,11 +288,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     seekTo: async (millis: number) => {
-      if (!activeSound) return;
+      if (!activePlayer) return;
       const clamped = Math.max(0, Math.min(millis, get().durationMillis || millis));
       set({ positionMillis: clamped });
       try {
-        await activeSound.setPositionAsync(clamped);
+        await activePlayer.seekTo(clamped / 1000);
       } catch {
         // ignore
       }
@@ -285,15 +315,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     stopAndClear: async () => {
       loadSequence++;
-      if (activeSound) {
-        const old = activeSound;
-        activeSound = null;
-        try {
-          await old.unloadAsync();
-        } catch {
-          // ignore
-        }
-      }
+      releaseActivePlayer();
       set({
         currentTrack: null,
         queue: [],

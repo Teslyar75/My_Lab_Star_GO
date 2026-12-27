@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   progressOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(0,0,0,0.65)",
     alignItems: "center",
     justifyContent: "center",

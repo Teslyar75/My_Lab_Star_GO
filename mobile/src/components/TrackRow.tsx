@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   playingBadge: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(0,0,0,0.45)",
     borderRadius: 8,
     alignItems: "center",
