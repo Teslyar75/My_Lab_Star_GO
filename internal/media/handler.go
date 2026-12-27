@@ -124,6 +124,30 @@ func (h *Handler) ServeMedia(w http.ResponseWriter, r *http.Request) {
 	if relPath == "" {
 		relPath = strings.TrimPrefix(r.URL.Path, "/media/")
 	}
+	h.serveRelPath(w, r, relPath)
+}
+
+// ServePrefixed serves files under a storage subdirectory (e.g. "/skins/*" -> "skins/...").
+func (h *Handler) ServePrefixed(prefix string) http.HandlerFunc {
+	cleanPrefix := strings.Trim(prefix, "/")
+	urlPrefix := "/" + cleanPrefix + "/"
+	return func(w http.ResponseWriter, r *http.Request) {
+		rel := chi.URLParam(r, "*")
+		if rel == "" {
+			rel = strings.TrimPrefix(r.URL.Path, urlPrefix)
+		}
+		h.serveRelPath(w, r, path.Join(cleanPrefix, rel))
+	}
+}
+
+// ServeFile serves a single fixed file from storage (e.g. "home-header-bg.png").
+func (h *Handler) ServeFile(relPath string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		h.serveRelPath(w, r, relPath)
+	}
+}
+
+func (h *Handler) serveRelPath(w http.ResponseWriter, r *http.Request, relPath string) {
 	info, err := h.store.Open(r.Context(), relPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) || errors.Is(err, storage.ErrInvalidPath) {

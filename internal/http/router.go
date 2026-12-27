@@ -67,6 +67,18 @@ func NewRouter(cfg *config.Config, jwtMgr *auth.JWTManager, h Handlers) http.Han
 
 	if h.Media != nil {
 		r.Get("/media/*", h.Media.ServeMedia)
+		r.Head("/media/*", h.Media.ServeMedia)
+		r.Get("/skins/*", h.Media.ServePrefixed("skins"))
+		r.Head("/skins/*", h.Media.ServePrefixed("skins"))
+		for _, name := range []string{
+			"home-header-bg.png",
+			"search-header-bg.png",
+			"library-header-bg.png",
+			"album-header-bg.png",
+		} {
+			r.Get("/"+name, h.Media.ServeFile(name))
+			r.Head("/"+name, h.Media.ServeFile(name))
+		}
 	}
 
 	requireAuth := AuthRequired(jwtMgr)
