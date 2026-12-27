@@ -1,0 +1,107 @@
+import React from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { Tabs } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { MiniPlayer } from "../../src/components/MiniPlayer";
+import { useSkinStore } from "../../src/store/useSkinStore";
+import { COLORS, getSkinAccent } from "../../src/utils/theme";
+
+type IconName = React.ComponentProps<typeof Ionicons>["name"];
+
+const TAB_META: Record<string, { label: string; icon: IconName; activeIcon: IconName }> = {
+  index: { label: "Главная", icon: "home-outline", activeIcon: "home" },
+  search: { label: "Поиск", icon: "search-outline", activeIcon: "search" },
+  library: { label: "Библиотека", icon: "library-outline", activeIcon: "library" },
+  skins: { label: "Скины", icon: "color-palette-outline", activeIcon: "color-palette" },
+};
+
+export default function TabsLayout() {
+  const insets = useSafeAreaInsets();
+  const activeSkin = useSkinStore((s) => s.activeSkin);
+  const accent = getSkinAccent(activeSkin);
+
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        sceneStyle: { backgroundColor: COLORS.bg },
+      }}
+      tabBar={({ state, navigation }) => (
+        <View style={styles.bottomWrap}>
+          <MiniPlayer />
+          <View
+            style={[
+              styles.tabBar,
+              { paddingBottom: Math.max(insets.bottom, 8) },
+            ]}
+          >
+            {state.routes.map((route, idx) => {
+              const meta = TAB_META[route.name];
+              if (!meta) return null;
+              const isFocused = state.index === idx;
+              return (
+                <Pressable
+                  key={route.key}
+                  onPress={() => {
+                    const event = navigation.emit({
+                      type: "tabPress",
+                      target: route.key,
+                      canPreventDefault: true,
+                    });
+                    if (!isFocused && !event.defaultPrevented) {
+                      navigation.navigate(route.name);
+                    }
+                  }}
+                  style={styles.tabItem}
+                >
+                  <Ionicons
+                    name={isFocused ? meta.activeIcon : meta.icon}
+                    size={22}
+                    color={isFocused ? accent : COLORS.textMuted}
+                  />
+                  <Text
+                    style={[
+                      styles.tabLabel,
+                      { color: isFocused ? accent : COLORS.textMuted },
+                    ]}
+                  >
+                    {meta.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      )}
+    >
+      <Tabs.Screen name="index" options={{ title: "Главная" }} />
+      <Tabs.Screen name="search" options={{ title: "Поиск" }} />
+      <Tabs.Screen name="library" options={{ title: "Библиотека" }} />
+      <Tabs.Screen name="skins" options={{ title: "Скины" }} />
+    </Tabs>
+  );
+}
+
+const styles = StyleSheet.create({
+  bottomWrap: {
+    backgroundColor: COLORS.surface,
+  },
+  tabBar: {
+    flexDirection: "row",
+    backgroundColor: COLORS.surface,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    paddingTop: 8,
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 3,
+  },
+  tabLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+  },
+});
