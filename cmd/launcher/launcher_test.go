@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -191,5 +193,83 @@ func TestHTTPEndpointsAndEmbeddedUI(t *testing.T) {
 		if len(logs.List("all")) != 0 {
 			t.Fatalf("expected logs to be cleared")
 		}
+	}
+}
+
+func TestWebModeDefaultsToDistAndSwitches(t *testing.T) {
+	logs := NewLogStore(50)
+	webDir := t.TempDir()
+	mgr := NewManager(t.TempDir(), webDir, t.TempDir(), logs)
+	router := newRouter(mgr, NewMetricsCollector(mgr, 10), logs)
+
+	st := mgr.Status()
+	if st.WebMode != WebModeDist {
+		t.Fatalf("default webMode = %q, want dist", st.WebMode)
+	}
+	if st.DistReady {
+		t.Fatalf("distReady should be false without dist/index.html")
+	}
+
+	post := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/web-mode", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	if rec := post(`{"mode":"dev"}`); rec.Code != http.StatusOK {
+		t.Fatalf("switch to dev = %d: %s", rec.Code, rec.Body.String())
+	}
+	if mgr.Status().WebMode != WebModeDev {
+		t.Fatalf("webMode not switched to dev")
+	}
+	if rec := post(`{"mode":"weird"}`); rec.Code != http.StatusConflict {
+		t.Fatalf("invalid mode = %d, want 409", rec.Code)
+	}
+
+	// Mode cannot be changed while the web app is running.
+	mgr.mu.Lock()
+	mgr.web.status.State = StateRunning
+	mgr.mu.Unlock()
+	if rec := post(`{"mode":"dist"}`); rec.Code != http.StatusConflict {
+		t.Fatalf("switch while running = %d, want 409", rec.Code)
+	}
+	mgr.mu.Lock()
+	mgr.web.status.State = StateStopped
+	mgr.mu.Unlock()
+
+	if err := os.MkdirAll(filepath.Join(webDir, "dist"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(webDir, "dist", "index.html"), []byte("<!doctype html><html></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !mgr.Status().DistReady {
+		t.Fatalf("distReady should be true when dist/index.html exists")
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), "Сборка dist (без Node, минимум RAM)") || !strings.Contains(rec.Body.String(), "Dev-режим (Vite, для правки кода)") {
+		t.Fatalf("launcher UI missing web mode switch")
+	}
+}
+
+func TestCheckServedSPA(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/html" {
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte("<!doctype html><html><body>ok</body></html>"))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	if err := checkServedSPA(srv.URL + "/html"); err != nil {
+		t.Fatalf("expected SPA check to pass: %v", err)
+	}
+	if err := checkServedSPA(srv.URL + "/missing"); err == nil {
+		t.Fatalf("expected SPA check to fail on 404")
 	}
 }

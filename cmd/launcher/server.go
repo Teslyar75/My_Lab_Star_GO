@@ -54,6 +54,21 @@ func newRouter(mgr *Manager, metrics *MetricsCollector, logs *LogStore) http.Han
 		writeJSON(w, http.StatusOK, mgr.Status())
 	})
 
+	mux.HandleFunc("POST /api/web-mode", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Mode string `json:"mode"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "неверный JSON"})
+			return
+		}
+		if err := mgr.SetWebMode(body.Mode); err != nil {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, mgr.Status())
+	})
+
 	mux.HandleFunc("POST /api/app/web/toggle", func(w http.ResponseWriter, r *http.Request) {
 		action, err := mgr.ToggleApp("web")
 		if err != nil {
@@ -76,7 +91,11 @@ func newRouter(mgr *Manager, metrics *MetricsCollector, logs *LogStore) http.Han
 		st := mgr.Status()
 		url := st.Web.URL
 		if url == "" {
-			url = "http://localhost:5173"
+			if st.WebMode == WebModeDev {
+				url = "http://localhost:5173"
+			} else {
+				url = "http://localhost:8080"
+			}
 		}
 		openURL(url)
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})

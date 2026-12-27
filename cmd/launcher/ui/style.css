@@ -443,3 +443,60 @@ body {
     height: auto;
   }
 }
+
+.web-mode {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -2px 0 12px;
+}
+
+.web-mode-label {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.web-mode-switch {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--card);
+}
+
+.web-mode-option {
+  position: relative;
+  cursor: pointer;
+  padding: 5px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  border-right: 1px solid var(--border);
+  transition: background 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+
+.web-mode-option:last-child {
+  border-right: none;
+}
+
+.web-mode-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.web-mode-option:has(input:checked) {
+  background: #0d1d2e;
+  color: var(--cyan);
+  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.45);
+}
+
+.web-mode-option:hover {
+  color: var(--text-bright);
+}
+
+.web-mode-option.disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

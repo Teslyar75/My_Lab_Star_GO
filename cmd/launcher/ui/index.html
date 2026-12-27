@@ -29,6 +29,20 @@
       <div class="section-block apps-block">
         <div class="section-title cyan">ПРИЛОЖЕНИЕ</div>
 
+        <div class="web-mode" id="webModeGroup">
+          <span class="web-mode-label">Режим веба:</span>
+          <div class="web-mode-switch">
+            <label class="web-mode-option">
+              <input type="radio" name="webMode" value="dist" checked />
+              <span>Сборка dist (без Node, минимум RAM)</span>
+            </label>
+            <label class="web-mode-option">
+              <input type="radio" name="webMode" value="dev" />
+              <span>Dev-режим (Vite, для правки кода)</span>
+            </label>
+          </div>
+        </div>
+
         <div class="app-item">
           <button type="button" class="app-card" id="webCard" data-app="web">
             <span class="app-card-title">My_Lab_Star_GO — Веб</span>

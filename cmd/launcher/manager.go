@@ -23,6 +23,11 @@ const (
 	StateError    = "error"
 )
 
+const (
+	WebModeDist = "dist"
+	WebModeDev  = "dev"
+)
+
 type ServiceStatus struct {
 	State   string `json:"state"`
 	PID     int32  `json:"pid"`
@@ -39,6 +44,9 @@ type StatusResponse struct {
 	BackendDir string        `json:"backendDir"`
 	WebDir     string        `json:"webDir"`
 	MobileDir  string        `json:"mobileDir"`
+	WebMode    string        `json:"webMode"`
+	WebDistDir string        `json:"webDistDir"`
+	DistReady  bool          `json:"distReady"`
 }
 
 type managedProc struct {
@@ -60,6 +68,11 @@ type Manager struct {
 	mobile managedProc
 
 	serverStartMu sync.Mutex
+
+	webMode string
+	// serverDistDir is the WEB_DIST_DIR the currently running server was started with ("" = none).
+	serverDistDir string
+	serverPort    string
 }
 
 var expoURLRegex = regexp.MustCompile(`exp://[^\s]+`)
@@ -74,6 +87,8 @@ func NewManager(backendDir, webDir, mobileDir string, logs *LogStore) *Manager {
 		server:     managedProc{status: ServiceStatus{State: StateStopped}},
 		web:        managedProc{status: ServiceStatus{State: StateStopped}},
 		mobile:     managedProc{status: ServiceStatus{State: StateStopped}},
+		webMode:    WebModeDist,
+		serverPort: "8080",
 	}
 }
 
@@ -88,7 +103,48 @@ func (m *Manager) Status() StatusResponse {
 		BackendDir: m.backendDir,
 		WebDir:     m.webDir,
 		MobileDir:  m.mobileDir,
+		WebMode:    m.webMode,
+		WebDistDir: m.webDistDir(),
+		DistReady:  m.distReady(),
 	}
+}
+
+func (m *Manager) webDistDir() string {
+	return filepath.Join(m.webDir, "dist")
+}
+
+func (m *Manager) distReady() bool {
+	st, err := os.Stat(filepath.Join(m.webDistDir(), "index.html"))
+	return err == nil && !st.IsDir()
+}
+
+// SetWebMode switches the web launch mode: "dist" (built SPA served by the Go
+// server, no Node) or "dev" (Vite dev server).
+func (m *Manager) SetWebMode(mode string) error {
+	mode = strings.ToLower(strings.TrimSpace(mode))
+	if mode != WebModeDist && mode != WebModeDev {
+		return errors.New("неверный режим веба: выберите dist или dev")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.web.status.State == StateRunning || m.web.status.State == StateStarting {
+		if m.webMode != mode {
+			return errors.New("остановите веб-версию перед переключением режима")
+		}
+		return nil
+	}
+	m.webMode = mode
+	return nil
+}
+
+func (m *Manager) serverBaseURL() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	port := m.serverPort
+	if port == "" {
+		port = "8080"
+	}
+	return "http://localhost:" + port
 }
 
 func (m *Manager) ManagedPIDs() (int32, []int32) {
@@ -154,10 +210,31 @@ func (m *Manager) EnsureServer() error {
 	m.serverStartMu.Lock()
 	defer m.serverStartMu.Unlock()
 
+	wantDist := ""
+	if m.distReady() {
+		wantDist = m.webDistDir()
+	}
+
 	m.mu.Lock()
 	if m.server.status.State == StateRunning {
+		haveDist := m.serverDistDir
+		pid := m.server.status.PID
+		if wantDist == "" || samePath(haveDist, wantDist) {
+			m.mu.Unlock()
+			return nil
+		}
+		// Server is running but does not serve the built web — restart it with WEB_DIST_DIR.
+		m.server.gen++
+		m.server.cmd = nil
+		m.server.status = ServiceStatus{State: StateStopped}
+		m.serverDistDir = ""
 		m.mu.Unlock()
-		return nil
+		m.logs.Append("server", "Go-сервер запущен без раздачи dist — перезапуск с WEB_DIST_DIR="+wantDist)
+		if pid > 0 {
+			_ = killProcessTree(pid)
+			time.Sleep(700 * time.Millisecond)
+		}
+		m.mu.Lock()
 	}
 	dbMode := m.dbMode
 	m.server.gen++
@@ -192,8 +269,22 @@ func (m *Manager) EnsureServer() error {
 		}
 	}
 
+	if wantDist != "" {
+		envMap["WEB_DIST_DIR"] = wantDist
+	} else if envMap["WEB_DIST_DIR"] != "" {
+		if st, err := os.Stat(filepath.Join(envMap["WEB_DIST_DIR"], "index.html")); err != nil || st.IsDir() {
+			delete(envMap, "WEB_DIST_DIR")
+		} else if abs, err := filepath.Abs(envMap["WEB_DIST_DIR"]); err == nil {
+			envMap["WEB_DIST_DIR"] = abs
+		}
+	}
+	startedDist := envMap["WEB_DIST_DIR"]
+
 	envSlice := mapToEnvSlice(envMap)
 	port := envMap["PORT"]
+	m.mu.Lock()
+	m.serverPort = port
+	m.mu.Unlock()
 
 	if dbMode == "sqlite" {
 		dbFile := envMap["SQLITE_PATH"]
@@ -215,7 +306,11 @@ func (m *Manager) EnsureServer() error {
 		}
 	}
 
-	m.logs.Append("server", fmt.Sprintf("Запуск Go-сервера (режим: %s, порт: %s)...", dbMode, port))
+	if startedDist != "" {
+		m.logs.Append("server", fmt.Sprintf("Запуск Go-сервера (режим: %s, порт: %s, веб из %s)...", dbMode, port, startedDist))
+	} else {
+		m.logs.Append("server", fmt.Sprintf("Запуск Go-сервера (режим: %s, порт: %s)...", dbMode, port))
+	}
 	cmd := m.buildGoBinaryOrRun("my-lab-star-api", "./cmd/api")
 	cmd.Dir = m.backendDir
 	cmd.Env = envSlice
@@ -247,6 +342,7 @@ func (m *Manager) EnsureServer() error {
 	}
 	m.server.cmd = cmd
 	m.server.status.PID = pid
+	m.serverDistDir = startedDist
 	m.mu.Unlock()
 
 	go m.streamOutput("server", stdout, nil)
@@ -309,7 +405,13 @@ func (m *Manager) startWebAsync() {
 		State:   StateStarting,
 		Message: "Запускается...",
 	}
+	webMode := m.webMode
 	m.mu.Unlock()
+
+	if webMode == WebModeDist {
+		m.startWebDist(gen)
+		return
+	}
 
 	if _, err := os.Stat(m.webDir); err != nil {
 		msg := fmt.Sprintf("Папка веб-версии не найдена: %s", m.webDir)
@@ -419,6 +521,122 @@ func (m *Manager) startWebAsync() {
 
 	m.logs.Append("web", "Веб-версия запущена: http://localhost:5173")
 	openURL("http://localhost:5173")
+}
+
+// startWebDist runs the web app from the built dist/ folder served by the Go
+// server itself (WEB_DIST_DIR) — no Node/Vite process is started.
+func (m *Manager) startWebDist(gen uint64) {
+	if _, err := os.Stat(m.webDir); err != nil {
+		msg := fmt.Sprintf("Папка веб-версии не найдена: %s", m.webDir)
+		m.logs.Append("web", msg)
+		m.setAppError("web", gen, msg)
+		return
+	}
+
+	distIndex := filepath.Join(m.webDistDir(), "index.html")
+	if _, err := os.Stat(distIndex); err != nil {
+		if _, err := os.Stat(filepath.Join(m.webDir, "node_modules")); os.IsNotExist(err) {
+			m.logs.Append("web", "Папка node_modules не найдена — выполняется npm install...")
+			m.setAppMessage("web", gen, "Установка зависимостей (npm install)...")
+			installCmd := shellCommand("npm install")
+			installCmd.Dir = m.webDir
+			if err := m.runAndStream(installCmd, "web"); err != nil {
+				msg := fmt.Sprintf("Ошибка npm install: %v", err)
+				m.logs.Append("web", msg)
+				m.setAppError("web", gen, msg)
+				return
+			}
+		}
+		if !m.isGenActive("web", gen) {
+			return
+		}
+		m.logs.Append("web", "Сборка dist не найдена — выполняется npm run build...")
+		m.setAppMessage("web", gen, "Сборка веб-версии (npm run build)...")
+		buildCmd := shellCommand("npm run build")
+		buildCmd.Dir = m.webDir
+		if err := m.runAndStream(buildCmd, "web"); err != nil {
+			msg := fmt.Sprintf("Ошибка npm run build: %v", err)
+			m.logs.Append("web", msg)
+			m.setAppError("web", gen, msg)
+			return
+		}
+		if _, err := os.Stat(distIndex); err != nil {
+			msg := "После сборки не найден " + distIndex
+			m.logs.Append("web", msg)
+			m.setAppError("web", gen, msg)
+			return
+		}
+		m.logs.Append("web", "Сборка веб-версии готова: "+m.webDistDir())
+	}
+
+	if !m.isGenActive("web", gen) {
+		return
+	}
+
+	m.setAppMessage("web", gen, "Запускается Go-сервер с собранным вебом...")
+	if err := m.EnsureServer(); err != nil {
+		m.setAppError("web", gen, "Ошибка запуска сервера: "+err.Error())
+		return
+	}
+	if !m.isGenActive("web", gen) {
+		return
+	}
+
+	base := m.serverBaseURL()
+	checkURL := strings.Replace(base, "localhost", "127.0.0.1", 1) + "/"
+	if err := checkServedSPA(checkURL); err != nil {
+		msg := "Go-сервер не отдаёт собранный веб: " + err.Error()
+		m.logs.Append("web", msg)
+		m.setAppError("web", gen, msg)
+		return
+	}
+
+	m.mu.Lock()
+	started := false
+	if m.web.gen == gen && m.web.status.State == StateStarting {
+		m.web.status.State = StateRunning
+		m.web.status.PID = 0
+		m.web.status.URL = base
+		m.web.status.Error = ""
+		m.web.status.Message = fmt.Sprintf("Запущено — %s (без Node)", base)
+		started = true
+	}
+	m.mu.Unlock()
+	if !started {
+		return
+	}
+
+	m.logs.Append("web", fmt.Sprintf("Веб-версия запущена из dist через Go-сервер (без Node): %s", base))
+	openURL(base)
+}
+
+func checkServedSPA(url string) error {
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get(url)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("GET / вернул %d", resp.StatusCode)
+	}
+	if !strings.Contains(strings.ToLower(string(body)), "<html") {
+		return errors.New("GET / вернул не HTML-страницу")
+	}
+	return nil
+}
+
+func samePath(a, b string) bool {
+	if a == "" || b == "" {
+		return a == b
+	}
+	aa, err1 := filepath.Abs(a)
+	bb, err2 := filepath.Abs(b)
+	if err1 != nil || err2 != nil {
+		return a == b
+	}
+	return filepath.Clean(aa) == filepath.Clean(bb)
 }
 
 func (m *Manager) startMobileAsync() {
@@ -574,6 +792,7 @@ func (m *Manager) StopServer() {
 	pid := m.server.status.PID
 	m.server.cmd = nil
 	m.server.status = ServiceStatus{State: StateStopped}
+	m.serverDistDir = ""
 	m.mu.Unlock()
 
 	if pid > 0 {
@@ -598,6 +817,7 @@ func (m *Manager) StopAll() {
 	srvPID := m.server.status.PID
 	m.server.cmd = nil
 	m.server.status = ServiceStatus{State: StateStopped}
+	m.serverDistDir = ""
 	m.mu.Unlock()
 
 	var wg sync.WaitGroup

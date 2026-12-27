@@ -7,6 +7,7 @@
 
   const el = {
     radios: Array.from(document.querySelectorAll('input[name="dbMode"]')),
+    webModeRadios: Array.from(document.querySelectorAll('input[name="webMode"]')),
     serverStatus: document.getElementById("serverStatus"),
     webCard: document.getElementById("webCard"),
     webBadge: document.getElementById("webBadge"),
@@ -71,6 +72,15 @@
       el.serverStatus.textContent = "Не запущен — поднимется вместе с приложением";
     }
 
+    // Web mode switch (locked while the web app is running or starting)
+    const webBusy = st.web.state === "running" || st.web.state === "starting";
+    el.webModeRadios.forEach((r) => {
+      r.checked = r.value === (st.webMode || "dist");
+      r.disabled = webBusy;
+      const label = r.closest(".web-mode-option");
+      if (label) label.classList.toggle("disabled", webBusy);
+    });
+
     // Web card
     applyCardState(el.webCard, el.webBadge, el.webStatus, st.web, "web");
     el.webOpenBtn.classList.toggle("hidden", st.web.state !== "running");
@@ -98,7 +108,7 @@
       badge.textContent = "Остановить";
       statusEl.classList.add("ok");
       if (kind === "web") {
-        statusEl.textContent = "Запущено — " + (svc.url || "http://localhost:5173");
+        statusEl.textContent = svc.message || "Запущено — " + (svc.url || "http://localhost:5173");
       } else {
         statusEl.textContent = svc.url ? "Запущено (Expo) — " + svc.url : "Запущено (Expo)";
       }
@@ -380,6 +390,20 @@
       el.mobileStatus.textContent = err.message;
       el.mobileStatus.className = "status-line err";
     }
+  });
+
+  el.webModeRadios.forEach((radio) => {
+    radio.addEventListener("change", async () => {
+      if (!radio.checked) return;
+      try {
+        const st = await api("POST", "/api/web-mode", { mode: radio.value });
+        applyStatus(st);
+      } catch (err) {
+        el.webStatus.textContent = err.message;
+        el.webStatus.className = "status-line err";
+        poll();
+      }
+    });
   });
 
   el.webOpenBtn.addEventListener("click", async (e) => {
