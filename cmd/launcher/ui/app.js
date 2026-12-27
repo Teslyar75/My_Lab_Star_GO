@@ -16,6 +16,11 @@
     mobileCard: document.getElementById("mobileCard"),
     mobileBadge: document.getElementById("mobileBadge"),
     mobileStatus: document.getElementById("mobileStatus"),
+    mobileQrCard: document.getElementById("mobileQrCard"),
+    mobileQrImg: document.getElementById("mobileQrImg"),
+    mobileQrUrl: document.getElementById("mobileQrUrl"),
+    mobileQrCopyBtn: document.getElementById("mobileQrCopyBtn"),
+    mobileQrLan: document.getElementById("mobileQrLan"),
     pcSummary: document.getElementById("pcSummary"),
     logsToggleBtn: document.getElementById("logsToggleBtn"),
     stopAllBtn: document.getElementById("stopAllBtn"),
@@ -87,6 +92,7 @@
 
     // Mobile card
     applyCardState(el.mobileCard, el.mobileBadge, el.mobileStatus, st.mobile, "mobile");
+    updateMobileQr(st);
 
     // Stop all button
     const anyActive =
@@ -97,6 +103,65 @@
       st.mobile.state === "starting";
     el.stopAllBtn.disabled = !anyActive;
   }
+
+  let shownQrUrl = "";
+
+  function updateMobileQr(st) {
+    const mob = st.mobile || {};
+    const url = mob.state === "running" && mob.url ? mob.url : "";
+    if (!url) {
+      el.mobileQrCard.classList.add("hidden");
+      if (shownQrUrl) {
+        shownQrUrl = "";
+        el.mobileQrImg.removeAttribute("src");
+      }
+      return;
+    }
+    if (url !== shownQrUrl) {
+      shownQrUrl = url;
+      el.mobileQrImg.src = "/api/mobile/qr?u=" + encodeURIComponent(url);
+      el.mobileQrUrl.textContent = url;
+    }
+    el.mobileQrLan.textContent = st.lanApiUrl ? st.lanApiUrl : "";
+    el.mobileQrCard.classList.remove("hidden");
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise((resolve, reject) => {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy") ? resolve() : reject(new Error("copy failed"));
+      } catch (e) {
+        reject(e);
+      } finally {
+        document.body.removeChild(ta);
+      }
+    });
+  }
+
+  el.mobileQrCopyBtn.addEventListener("click", () => {
+    if (!shownQrUrl) return;
+    copyText(shownQrUrl)
+      .then(() => {
+        el.mobileQrCopyBtn.textContent = "Скопировано";
+      })
+      .catch(() => {
+        el.mobileQrCopyBtn.textContent = "Не удалось";
+      })
+      .finally(() => {
+        setTimeout(() => {
+          el.mobileQrCopyBtn.textContent = "Копировать";
+        }, 1500);
+      });
+  });
 
   function applyCardState(card, badge, statusEl, svc, kind) {
     card.classList.remove("starting", "running", "error");

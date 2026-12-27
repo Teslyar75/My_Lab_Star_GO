@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"io/fs"
 	"net/http"
+
+	"github.com/skip2/go-qrcode"
 )
 
 //go:embed ui/*
@@ -99,6 +101,22 @@ func newRouter(mgr *Manager, metrics *MetricsCollector, logs *LogStore) http.Han
 		}
 		openURL(url)
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	})
+
+	mux.HandleFunc("GET /api/mobile/qr", func(w http.ResponseWriter, r *http.Request) {
+		mobileURL := mgr.MobileURL()
+		if mobileURL == "" {
+			http.NotFound(w, r)
+			return
+		}
+		png, err := qrcode.Encode(mobileURL, qrcode.Medium, 256)
+		if err != nil {
+			http.Error(w, "не удалось создать QR-код", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(png)
 	})
 
 	mux.HandleFunc("POST /api/stop-all", func(w http.ResponseWriter, r *http.Request) {

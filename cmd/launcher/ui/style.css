@@ -46,6 +46,10 @@ body {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #1e4e68 transparent;
 }
 
 .right-col {
@@ -233,6 +237,10 @@ body {
 .bottom-block {
   margin-top: auto;
   padding-top: 12px;
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
+  z-index: 2;
 }
 
 .summary-line {
@@ -499,4 +507,103 @@ body {
 .web-mode-option.disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+/* Expo Go QR card */
+.qr-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 10px;
+  padding: 12px 14px;
+  background: linear-gradient(180deg, #0d1d2e 0%, #0a1522 100%);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 0 16px rgba(34, 211, 238, 0.12);
+}
+
+.qr-frame {
+  flex-shrink: 0;
+  background: #ffffff;
+  padding: 8px;
+  border-radius: 10px;
+  line-height: 0;
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.35);
+}
+
+.qr-frame img {
+  display: block;
+  width: 180px;
+  height: 180px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.qr-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.qr-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+
+.qr-url-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qr-url {
+  font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
+  font-size: 13px;
+  color: var(--text-bright);
+  background: #060c14;
+  border: 1px solid #16374b;
+  border-radius: 4px;
+  padding: 4px 8px;
+  user-select: text;
+  white-space: nowrap;
+}
+
+.qr-copy-btn {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--cyan);
+  font-size: 12px;
+  padding: 4px 10px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.qr-copy-btn:hover {
+  background: var(--card-hover);
+  border-color: var(--cyan);
+}
+
+.qr-hint {
+  font-size: 12.5px;
+  color: #cbd5e1;
+}
+
+.qr-hint.qr-lan {
+  white-space: nowrap;
+  color: var(--muted);
+  font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
+  font-size: 12px;
+}
+
+@media (max-height: 640px) {
+  .qr-frame img {
+    width: 160px;
+    height: 160px;
+  }
 }

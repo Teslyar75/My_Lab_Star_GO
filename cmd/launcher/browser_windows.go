@@ -19,7 +19,7 @@ func openAppWindow(url string) {
 	for _, bin := range edgeCandidates {
 		if bin != "" {
 			if _, err := os.Stat(bin); err == nil {
-				cmd := exec.Command(bin, "--app="+url, "--window-size=1140,600", "--new-window")
+				cmd := exec.Command(bin, "--app="+url, "--window-size=1140,800", "--new-window")
 				_ = cmd.Start()
 				return
 			}
@@ -37,7 +37,7 @@ func openAppWindow(url string) {
 	for _, bin := range chromeCandidates {
 		if bin != "" {
 			if _, err := os.Stat(bin); err == nil {
-				cmd := exec.Command(bin, "--app="+url, "--window-size=1140,600", "--new-window")
+				cmd := exec.Command(bin, "--app="+url, "--window-size=1140,800", "--new-window")
 				_ = cmd.Start()
 				return
 			}

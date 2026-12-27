@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -47,6 +48,9 @@ type StatusResponse struct {
 	WebMode    string        `json:"webMode"`
 	WebDistDir string        `json:"webDistDir"`
 	DistReady  bool          `json:"distReady"`
+	// LanAPIURL is the backend address reachable from phones in the same Wi-Fi
+	// network, e.g. http://192.168.1.5:8080.
+	LanAPIURL string `json:"lanApiUrl"`
 }
 
 type managedProc struct {
@@ -77,6 +81,75 @@ type Manager struct {
 
 var expoURLRegex = regexp.MustCompile(`exp://[^\s]+`)
 
+// metroWaitingRegex matches the non-interactive Metro line printed by
+// "expo start" when stdout is not a TTY (the terminal QR code is suppressed):
+// "Waiting on http://localhost:8081".
+var metroWaitingRegex = regexp.MustCompile(`(?i)Waiting on https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(\d+)`)
+
+// detectLANIP returns the active outbound LAN IPv4 address of this computer.
+func detectLANIP() string {
+	// A UDP "connection" sends no packets; the kernel just picks the route
+	// and binds a local address.
+	if conn, err := net.Dial("udp", "8.8.8.8:80"); err == nil {
+		addr, ok := conn.LocalAddr().(*net.UDPAddr)
+		_ = conn.Close()
+		if ok && addr.IP != nil {
+			if ip4 := addr.IP.To4(); ip4 != nil && !ip4.IsLoopback() && !ip4.IsLinkLocalUnicast() {
+				return ip4.String()
+			}
+		}
+	}
+	ifaces, err := net.Interfaces()
+	if err == nil {
+		for _, iface := range ifaces {
+			if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+				continue
+			}
+			addrs, err := iface.Addrs()
+			if err != nil {
+				continue
+			}
+			for _, a := range addrs {
+				var ip net.IP
+				switch v := a.(type) {
+				case *net.IPNet:
+					ip = v.IP
+				case *net.IPAddr:
+					ip = v.IP
+				}
+				ip4 := ip.To4()
+				if ip4 == nil || ip4.IsLoopback() || ip4.IsLinkLocalUnicast() {
+					continue
+				}
+				return ip4.String()
+			}
+		}
+	}
+	return "127.0.0.1"
+}
+
+// expoURLFromLine extracts an Expo Go URL from a Metro log line. It accepts
+// explicit "exp://..." URLs and the "Waiting on http://localhost:<port>" line.
+// Loopback hosts are rewritten to the LAN IP so phones can reach Metro.
+// lanIP is resolved lazily through the provided function.
+func expoURLFromLine(line string, lanIP func() string) string {
+	clean := ansiRegex.ReplaceAllString(line, "")
+	if match := expoURLRegex.FindString(clean); match != "" {
+		match = strings.TrimRight(match, ".,;)\"'")
+		hostport := strings.TrimPrefix(match, "exp://")
+		if host, port, err := net.SplitHostPort(hostport); err == nil {
+			if host == "localhost" || host == "127.0.0.1" || host == "0.0.0.0" || host == "::1" {
+				return "exp://" + net.JoinHostPort(lanIP(), port)
+			}
+		}
+		return match
+	}
+	if m := metroWaitingRegex.FindStringSubmatch(clean); len(m) == 2 {
+		return "exp://" + net.JoinHostPort(lanIP(), m[1])
+	}
+	return ""
+}
+
 func NewManager(backendDir, webDir, mobileDir string, logs *LogStore) *Manager {
 	return &Manager{
 		backendDir: backendDir,
@@ -106,7 +179,18 @@ func (m *Manager) Status() StatusResponse {
 		WebMode:    m.webMode,
 		WebDistDir: m.webDistDir(),
 		DistReady:  m.distReady(),
+		LanAPIURL:  "http://" + net.JoinHostPort(detectLANIP(), m.serverPort),
 	}
+}
+
+// MobileURL returns the exp:// URL of the running Expo bundler ("" if none).
+func (m *Manager) MobileURL() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.mobile.status.State != StateRunning {
+		return ""
+	}
+	return m.mobile.status.URL
 }
 
 func (m *Manager) webDistDir() string {
@@ -686,9 +770,9 @@ func (m *Manager) startMobileAsync() {
 		return
 	}
 
-	m.logs.Append("mobile", "Запуск мобильного приложения (npx expo start)...")
+	m.logs.Append("mobile", "Запуск мобильного приложения (npx expo start --host lan)...")
 	m.setAppMessage("mobile", gen, "Запускается Expo...")
-	cmd := shellCommand("npx expo start")
+	cmd := shellCommand("npx expo start --host lan")
 	cmd.Dir = m.mobileDir
 
 	stdout, err := cmd.StdoutPipe()
@@ -723,13 +807,31 @@ func (m *Manager) startMobileAsync() {
 	m.mobile.status.Message = ""
 	m.mu.Unlock()
 
+	lanIP := ""
+	getLAN := func() string {
+		if lanIP == "" {
+			lanIP = detectLANIP()
+		}
+		return lanIP
+	}
 	onLine := func(line string) {
-		if match := expoURLRegex.FindString(line); match != "" {
-			m.mu.Lock()
-			if m.mobile.gen == gen && m.mobile.status.State == StateRunning {
+		match := expoURLFromLine(line, getLAN)
+		if match == "" {
+			return
+		}
+		explicit := expoURLRegex.MatchString(ansiRegex.ReplaceAllString(line, ""))
+		m.mu.Lock()
+		changed := false
+		if m.mobile.gen == gen && m.mobile.status.State == StateRunning && m.mobile.status.URL != match {
+			// Prefer an explicit exp:// URL over one derived from "Waiting on".
+			if m.mobile.status.URL == "" || explicit {
 				m.mobile.status.URL = match
+				changed = true
 			}
-			m.mu.Unlock()
+		}
+		m.mu.Unlock()
+		if changed {
+			m.logs.Append("mobile", "Адрес для Expo Go: "+match)
 		}
 	}
 	go m.streamOutput("mobile", stdout, onLine)

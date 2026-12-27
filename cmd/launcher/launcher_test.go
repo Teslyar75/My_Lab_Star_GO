@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"image/png"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -271,5 +273,96 @@ func TestCheckServedSPA(t *testing.T) {
 	}
 	if err := checkServedSPA(srv.URL + "/missing"); err == nil {
 		t.Fatalf("expected SPA check to fail on 404")
+	}
+}
+
+func TestExpoURLFromWaitingLine(t *testing.T) {
+	lan := func() string { return "192.168.1.42" }
+	cases := []struct {
+		line string
+		want string
+	}{
+		{"Waiting on http://localhost:8081", "exp://192.168.1.42:8081"},
+		{"Waiting on http://localhost:8082", "exp://192.168.1.42:8082"},
+		{"Waiting on http://127.0.0.1:8081", "exp://192.168.1.42:8081"},
+		{"\x1b[32mWaiting on http://localhost:8081\x1b[0m\r", "exp://192.168.1.42:8081"},
+		{"› Metro waiting on exp://192.168.1.42:8081", "exp://192.168.1.42:8081"},
+		{"exp://localhost:8081", "exp://192.168.1.42:8081"},
+		{"Starting Metro Bundler", ""},
+		{"Logs for your project will appear below.", ""},
+	}
+	for _, c := range cases {
+		if got := expoURLFromLine(c.line, lan); got != c.want {
+			t.Errorf("expoURLFromLine(%q) = %q, want %q", c.line, got, c.want)
+		}
+	}
+
+	ip := detectLANIP()
+	if net.ParseIP(ip) == nil || net.ParseIP(ip).To4() == nil {
+		t.Fatalf("detectLANIP() = %q, want an IPv4 address", ip)
+	}
+}
+
+func TestMobileQREndpoint(t *testing.T) {
+	logs := NewLogStore(50)
+	mgr := NewManager("/tmp/backend", "/tmp/web", "/tmp/mobile", logs)
+	router := newRouter(mgr, NewMetricsCollector(mgr, 10), logs)
+
+	// No mobile URL yet -> 404.
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/mobile/qr", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET /api/mobile/qr without mobile url = %d, want 404", rec.Code)
+	}
+
+	mgr.mu.Lock()
+	mgr.mobile.status = ServiceStatus{State: StateRunning, URL: "exp://192.168.1.42:8081"}
+	mgr.mu.Unlock()
+
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/mobile/qr?u=exp%3A%2F%2F192.168.1.42%3A8081", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/mobile/qr = %d, want 200", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "image/png" {
+		t.Fatalf("Content-Type = %q, want image/png", ct)
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("Cache-Control = %q, want no-store", cc)
+	}
+	body := rec.Body.Bytes()
+	if len(body) < 8 || !bytes.Equal(body[:4], []byte{0x89, 'P', 'N', 'G'}) {
+		t.Fatalf("response is not a PNG (%d bytes)", len(body))
+	}
+	img, err := png.Decode(bytes.NewReader(body))
+	if err != nil {
+		t.Fatalf("decode PNG: %v", err)
+	}
+	if img.Bounds().Dx() < 200 || img.Bounds().Dx() != img.Bounds().Dy() {
+		t.Fatalf("unexpected QR size: %v", img.Bounds())
+	}
+
+	// Status exposes the LAN backend URL.
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/status", nil))
+	var st StatusResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil {
+		t.Fatalf("decode status: %v", err)
+	}
+	if !strings.HasPrefix(st.LanAPIURL, "http://") || !strings.HasSuffix(st.LanAPIURL, ":8080") {
+		t.Fatalf("unexpected lanApiUrl %q", st.LanAPIURL)
+	}
+	if st.Mobile.URL != "exp://192.168.1.42:8081" {
+		t.Fatalf("unexpected mobile url %q", st.Mobile.URL)
+	}
+
+	// Stopped mobile -> 404 again.
+	mgr.mu.Lock()
+	mgr.mobile.status = ServiceStatus{State: StateStopped}
+	mgr.mu.Unlock()
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/mobile/qr", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET /api/mobile/qr after stop = %d, want 404", rec.Code)
 	}
 }
