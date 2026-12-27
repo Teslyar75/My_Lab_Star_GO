@@ -22,7 +22,6 @@ import {
   COLORS,
   getBannerUrlForSlot,
   getSkinAccent,
-  isStandardSkin,
 } from "../utils/theme";
 
 interface SkinBannerEditorModalProps {
@@ -43,7 +42,6 @@ export function SkinBannerEditorModal({ skin, onClose }: SkinBannerEditorModalPr
 
   if (!currentSkin) return null;
 
-  const locked = isStandardSkin(currentSkin);
   const accent = getSkinAccent(currentSkin);
 
   const handlePickAndUpload = async (slot: BannerSlot) => {
@@ -113,15 +111,6 @@ export function SkinBannerEditorModal({ skin, onClose }: SkinBannerEditorModalPr
             </Pressable>
           </View>
 
-          {locked ? (
-            <View style={styles.lockedBox}>
-              <Ionicons name="lock-closed" size={22} color={COLORS.textMuted} />
-              <Text style={styles.lockedText}>
-                Редактирование баннеров отключено для скина «Стандартный». Выберите любой другой скин или создайте свой.
-              </Text>
-            </View>
-          ) : null}
-
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <ScrollView showsVerticalScrollIndicator={false}>
@@ -159,7 +148,6 @@ export function SkinBannerEditorModal({ skin, onClose }: SkinBannerEditorModalPr
                     ) : null}
                   </View>
 
-                  {!locked ? (
                     <View style={styles.actions}>
                       <Pressable
                         onPress={() => void handlePickAndUpload(slot)}
@@ -181,7 +169,6 @@ export function SkinBannerEditorModal({ skin, onClose }: SkinBannerEditorModalPr
                         </Pressable>
                       ) : null}
                     </View>
-                  ) : null}
                 </View>
               );
             })}

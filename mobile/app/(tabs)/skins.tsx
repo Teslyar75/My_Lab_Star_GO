@@ -30,7 +30,6 @@ import {
   getThemedButtonStyle,
   getThemedButtonTextColor,
   hexWithAlpha,
-  isStandardSkin,
 } from "../../src/utils/theme";
 
 export default function SkinsScreen() {
@@ -101,7 +100,6 @@ export default function SkinsScreen() {
 
   const renderSkinCard = (skin: Skin) => {
     const isActive = activeSkin?.id === skin.id;
-    const locked = isStandardSkin(skin);
     const previewRaw = getBannerUrlForSlot(skin, "home");
     const previewUri = resolveMediaUrl(previewRaw, serverOrigin);
     const isOwner = Boolean(user && !skin.is_preset && skin.owner_id === user.id);
@@ -193,14 +191,8 @@ export default function SkinsScreen() {
               onPress={() => setEditingSkin(skin)}
               style={styles.iconActionBtn}
             >
-              <Ionicons
-                name={locked ? "lock-closed-outline" : "images-outline"}
-                size={18}
-                color={locked ? COLORS.textDim : COLORS.text}
-              />
-              <Text style={[styles.iconActionText, locked && { color: COLORS.textDim }]}>
-                Баннеры
-              </Text>
+              <Ionicons name="images-outline" size={18} color={COLORS.text} />
+              <Text style={styles.iconActionText}>Баннеры</Text>
             </Pressable>
           ) : null}
 

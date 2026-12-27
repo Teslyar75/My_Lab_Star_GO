@@ -56,7 +56,7 @@ func Load() *Config {
 		JWTRefreshTTL:      parseDuration(getEnv("JWT_REFRESH_TTL", "168h"), 7*24*time.Hour),
 		AdminEmails:        make(map[string]struct{}),
 		MediaDir:           getEnv("MEDIA_DIR", "./media"),
-		JamendoClientID:    os.Getenv("JAMENDO_CLIENT_ID"),
+		JamendoClientID:    getEnv("JAMENDO_CLIENT_ID", "8fcd3124"),
 		GoogleClientID:     os.Getenv("GOOGLE_CLIENT_ID"),
 		GoogleClientSecret: os.Getenv("GOOGLE_CLIENT_SECRET"),
 		GoogleRedirectURL:  getEnv("GOOGLE_REDIRECT_URL", "http://localhost:8080/api/auth/google/callback"),

@@ -206,7 +206,7 @@ func TestEndToEndSQLite(t *testing.T) {
 		t.Fatalf("expected active skin %s, got %s", neonSkin.ID, activeSkin.ID)
 	}
 
-	// 5. Upload banner to 'Стандартный' -> 403 Forbidden
+	// 5. Upload & reset banner on 'Стандартный' -> 200 OK (editable for all themes)
 	uploadBanner := func(skinID, slot string) *httptest.ResponseRecorder {
 		var body bytes.Buffer
 		mw := multipart.NewWriter(&body)
@@ -223,8 +223,12 @@ func TestEndToEndSQLite(t *testing.T) {
 	}
 
 	stdUpload := uploadBanner(standardSkin.ID.String(), "home")
-	if stdUpload.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 editing 'Стандартный' banner, got %d", stdUpload.Code)
+	if stdUpload.Code != http.StatusOK {
+		t.Fatalf("expected 200 editing 'Стандартный' banner, got %d: %s", stdUpload.Code, stdUpload.Body.String())
+	}
+	stdReset := doJSON(t, router, http.MethodDelete, "/api/skins/"+standardSkin.ID.String()+"/banners/home", token, nil)
+	if stdReset.Code != http.StatusOK {
+		t.Fatalf("expected 200 resetting 'Стандартный' banner, got %d", stdReset.Code)
 	}
 
 	// 6. Upload custom banner to 'Неоновая Ночь' -> 200 + valid WebP served at /media/...

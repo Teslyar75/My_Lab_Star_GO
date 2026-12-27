@@ -353,10 +353,6 @@ func (h *Handler) UploadBanner(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "failed to load skin")
 		return
 	}
-	if s.IsPreset && s.Name == StandardSkinName {
-		writeErr(w, http.StatusForbidden, "banner editing is disabled for the 'Стандартный' skin")
-		return
-	}
 	if !s.IsPreset && (s.OwnerID == nil || *s.OwnerID != u.ProfileID) && !u.IsAdmin {
 		writeErr(w, http.StatusForbidden, "cannot edit another user's custom skin")
 		return
