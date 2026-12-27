@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import {
+  Platform,
   ActivityIndicator,
   Image,
   Modal,
@@ -49,10 +50,14 @@ export function CreateCustomSkinModal({ visible, onClose }: CreateCustomSkinModa
 
   const pickPhoto = async (slot: BannerSlot) => {
     setError(null);
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      setError("Нужен доступ к галерее, чтобы выбрать фото.");
-      return;
+    // Android 13+ uses the system Photo Picker, which needs no media permission;
+    // requesting one can wrongly report "denied" and block the picker.
+    if (Platform.OS !== "android") {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        setError("Нужен доступ к галерее, чтобы выбрать фото.");
+        return;
+      }
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({

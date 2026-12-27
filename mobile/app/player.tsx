@@ -82,7 +82,7 @@ export default function PlayerScreen() {
       {bannerUri ? (
         <Image
           source={bannerUri}
-          style={[StyleSheet.absoluteFill, { opacity: 0.35 }]}
+          style={[StyleSheet.absoluteFill, styles.fillImage, { opacity: 0.35 }]}
           resizeMode="cover"
         />
       ) : null}
@@ -451,5 +451,9 @@ const styles = StyleSheet.create({
   queueArtist: {
     color: COLORS.textMuted,
     fontSize: 12,
+  },
+  fillImage: {
+    width: "100%",
+    height: "100%",
   },
 });

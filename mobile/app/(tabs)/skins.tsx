@@ -128,7 +128,7 @@ export default function SkinsScreen() {
           {previewUri ? (
             <Image
               source={previewUri}
-              style={StyleSheet.absoluteFill}
+              style={[StyleSheet.absoluteFill, styles.fillImage]}
               resizeMode="cover"
             />
           ) : null}
@@ -606,5 +606,9 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 10,
     backgroundColor: COLORS.surfaceElevated,
+  },
+  fillImage: {
+    width: "100%",
+    height: "100%",
   },
 });

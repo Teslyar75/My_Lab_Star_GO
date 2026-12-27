@@ -150,13 +150,19 @@ export default function AdminScreen() {
   };
 
   const pickImage = async (): Promise<{ uri: string; name: string; type: string } | null> => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      notify(null, "Нужен доступ к галерее, чтобы выбрать изображение.");
-      return null;
+    // Android 13+ uses the system Photo Picker, which needs no media permission;
+    // requesting one can wrongly report "denied" and block the picker.
+    if (Platform.OS !== "android") {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        notify(null, "Нужен доступ к галерее, чтобы выбрать изображение.");
+        return null;
+      }
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
+      allowsEditing: true,
+      aspect: [1, 1],
       quality: 0.9,
     });
     if (result.canceled || !result.assets[0]) return null;

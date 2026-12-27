@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import {
+  Platform,
   ActivityIndicator,
   Image,
   Modal,
@@ -9,6 +10,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { skinsApi } from "../api/endpoints";
@@ -39,6 +41,7 @@ export function SkinBannerEditorModal({ skin, onClose }: SkinBannerEditorModalPr
   const [busySlot, setBusySlot] = useState<BannerSlot | null>(null);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const insets = useSafeAreaInsets();
 
   if (!currentSkin) return null;
 
@@ -46,10 +49,14 @@ export function SkinBannerEditorModal({ skin, onClose }: SkinBannerEditorModalPr
 
   const handlePickAndUpload = async (slot: BannerSlot) => {
     setError(null);
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      setError("Нужен доступ к галерее, чтобы выбрать фото.");
-      return;
+    // Android 13+ uses the system Photo Picker, which needs no media permission;
+    // requesting one can wrongly report "denied" and block the picker.
+    if (Platform.OS !== "android") {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        setError("Нужен доступ к галерее, чтобы выбрать фото.");
+        return;
+      }
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -113,7 +120,10 @@ export function SkinBannerEditorModal({ skin, onClose }: SkinBannerEditorModalPr
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 24 }}
+          >
             {BANNER_SLOTS.map((slot) => {
               const rawUrl = getBannerUrlForSlot(currentSkin, slot);
               const uri = getImageSource(rawUrl, serverOrigin);

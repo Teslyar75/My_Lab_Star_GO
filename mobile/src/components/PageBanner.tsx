@@ -48,14 +48,14 @@ export function PageBanner({
       {bannerUri && !imgError ? (
         <Image
           source={bannerUri}
-          style={StyleSheet.absoluteFill}
+          style={[StyleSheet.absoluteFill, styles.fillImage]}
           resizeMode="cover"
           onError={() => setImgError(true)}
         />
       ) : null}
       <LinearGradient
-        colors={["rgba(9,9,14,0.15)", "rgba(9,9,14,0.65)", "rgba(9,9,14,0.94)"]}
-        style={StyleSheet.absoluteFill}
+        colors={["rgba(9,9,14,0.08)", "rgba(9,9,14,0.42)", "rgba(9,9,14,0.82)"]}
+        style={[StyleSheet.absoluteFill, styles.fillImage]}
       />
       <View style={styles.content}>
         <View style={styles.textWrap}>
@@ -119,5 +119,9 @@ const styles = StyleSheet.create({
   },
   rightSlot: {
     alignItems: "flex-end",
+  },
+  fillImage: {
+    width: "100%",
+    height: "100%",
   },
 });
