@@ -3,21 +3,22 @@ package library
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/albums"
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/auth"
+	"github.com/Teslyar75/My_Lab_Star_GO/internal/db"
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/tracks"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Handler struct {
-	pool *pgxpool.Pool
+	db *db.DB
 }
 
-func NewHandler(pool *pgxpool.Pool) *Handler {
-	return &Handler{pool: pool}
+func NewHandler(database *db.DB) *Handler {
+	return &Handler{db: database}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -36,11 +37,11 @@ func (h *Handler) ListLikes(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	rows, err := h.pool.Query(r.Context(), `
+	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT t.id, t.title, t.artist, t.album_id, t.duration, t.file_url, t.image_url, t.genre, t.play_count, t.jamendo_id, t.created_at
 		FROM liked_tracks lt
 		JOIN tracks t ON t.id = lt.track_id
-		WHERE lt.user_id = $1
+		WHERE lt.user_id = ?
 		ORDER BY lt.created_at DESC
 	`, u.ProfileID)
 	if err != nil {
@@ -51,8 +52,8 @@ func (h *Handler) ListLikes(w http.ResponseWriter, r *http.Request) {
 
 	out := make([]tracks.Track, 0)
 	for rows.Next() {
-		var t tracks.Track
-		if err := rows.Scan(&t.ID, &t.Title, &t.Artist, &t.AlbumID, &t.Duration, &t.FileURL, &t.ImageURL, &t.Genre, &t.PlayCount, &t.JamendoID, &t.CreatedAt); err != nil {
+		t, err := tracks.ScanTrack(rows)
+		if err != nil {
 			writeErr(w, http.StatusInternalServerError, "failed to scan liked track")
 			return
 		}
@@ -72,11 +73,11 @@ func (h *Handler) LikeTrack(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "valid track_id is required")
 		return
 	}
-	_, err = h.pool.Exec(r.Context(), `
-		INSERT INTO liked_tracks (user_id, track_id)
-		VALUES ($1, $2)
+	_, err = h.db.ExecContext(r.Context(), `
+		INSERT INTO liked_tracks (user_id, track_id, created_at)
+		VALUES (?, ?, ?)
 		ON CONFLICT (user_id, track_id) DO NOTHING
-	`, u.ProfileID, trackID)
+	`, u.ProfileID, trackID, time.Now().UTC())
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "failed to like track")
 		return
@@ -95,8 +96,8 @@ func (h *Handler) UnlikeTrack(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "valid track_id is required")
 		return
 	}
-	_, err = h.pool.Exec(r.Context(), `
-		DELETE FROM liked_tracks WHERE user_id = $1 AND track_id = $2
+	_, err = h.db.ExecContext(r.Context(), `
+		DELETE FROM liked_tracks WHERE user_id = ? AND track_id = ?
 	`, u.ProfileID, trackID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to unlike track")
@@ -111,11 +112,11 @@ func (h *Handler) ListSavedAlbums(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	rows, err := h.pool.Query(r.Context(), `
+	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT a.id, a.title, a.artist, a.image_url, a.release_year, a.created_at
 		FROM saved_albums sa
 		JOIN albums a ON a.id = sa.album_id
-		WHERE sa.user_id = $1
+		WHERE sa.user_id = ?
 		ORDER BY sa.created_at DESC
 	`, u.ProfileID)
 	if err != nil {
@@ -147,11 +148,11 @@ func (h *Handler) SaveAlbum(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "valid album_id is required")
 		return
 	}
-	_, err = h.pool.Exec(r.Context(), `
-		INSERT INTO saved_albums (user_id, album_id)
-		VALUES ($1, $2)
+	_, err = h.db.ExecContext(r.Context(), `
+		INSERT INTO saved_albums (user_id, album_id, created_at)
+		VALUES (?, ?, ?)
 		ON CONFLICT (user_id, album_id) DO NOTHING
-	`, u.ProfileID, albumID)
+	`, u.ProfileID, albumID, time.Now().UTC())
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "failed to save album")
 		return
@@ -170,8 +171,8 @@ func (h *Handler) UnsaveAlbum(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "valid album_id is required")
 		return
 	}
-	_, err = h.pool.Exec(r.Context(), `
-		DELETE FROM saved_albums WHERE user_id = $1 AND album_id = $2
+	_, err = h.db.ExecContext(r.Context(), `
+		DELETE FROM saved_albums WHERE user_id = ? AND album_id = ?
 	`, u.ProfileID, albumID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to remove saved album")

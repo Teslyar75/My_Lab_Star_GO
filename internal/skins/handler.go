@@ -2,6 +2,7 @@ package skins
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,12 +13,11 @@ import (
 	"time"
 
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/auth"
+	"github.com/Teslyar75/My_Lab_Star_GO/internal/db"
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/media"
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/storage"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const StandardSkinName = "Стандартный"
@@ -50,12 +50,12 @@ type Skin struct {
 }
 
 type Handler struct {
-	pool  *pgxpool.Pool
+	db    *db.DB
 	store storage.Storage
 }
 
-func NewHandler(pool *pgxpool.Pool, store storage.Storage) *Handler {
-	return &Handler{pool: pool, store: store}
+func NewHandler(database *db.DB, store storage.Storage) *Handler {
+	return &Handler{db: database, store: store}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -68,20 +68,34 @@ func writeErr(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
-func scanSkin(row pgx.Row) (Skin, error) {
+type scanner interface {
+	Scan(dest ...any) error
+}
+
+func scanSkin(row scanner) (Skin, error) {
 	var s Skin
-	var bannersRaw []byte
+	var thumb sql.NullString
+	var bannersRaw string
+	var ownerID uuid.NullUUID
 	err := row.Scan(
-		&s.ID, &s.Name, &s.Description, &s.BannerURL, &s.BackgroundURL, &s.ThumbnailURL,
+		&s.ID, &s.Name, &s.Description, &s.BannerURL, &s.BackgroundURL, &thumb,
 		&s.ButtonStyle, &s.AccentColor, &s.AccentSecondary, &s.AnimationType,
-		&s.IsPublic, &s.IsPreset, &bannersRaw, &s.OwnerID, &s.CreatedAt, &s.UpdatedAt,
+		&s.IsPublic, &s.IsPreset, &bannersRaw, &ownerID, &s.CreatedAt, &s.UpdatedAt,
 	)
 	if err != nil {
 		return s, err
 	}
+	if thumb.Valid {
+		v := thumb.String
+		s.ThumbnailURL = &v
+	}
+	if ownerID.Valid {
+		id := ownerID.UUID
+		s.OwnerID = &id
+	}
 	s.Banners = make(map[string]string)
-	if len(bannersRaw) > 0 {
-		_ = json.Unmarshal(bannersRaw, &s.Banners)
+	if bannersRaw != "" {
+		_ = json.Unmarshal([]byte(bannersRaw), &s.Banners)
 	}
 	return s, nil
 }
@@ -90,15 +104,15 @@ func (h *Handler) applyUserOverrides(ctx context.Context, profileID *uuid.UUID, 
 	if profileID == nil || len(list) == 0 {
 		return list
 	}
-	ids := make([]uuid.UUID, len(list))
+	placeholders := make([]string, len(list))
+	args := make([]any, 0, len(list)+1)
+	args = append(args, *profileID)
 	for i := range list {
-		ids[i] = list[i].ID
+		placeholders[i] = "?"
+		args = append(args, list[i].ID)
 	}
-	rows, err := h.pool.Query(ctx, `
-		SELECT skin_id, slot, url
-		FROM user_skin_banners
-		WHERE user_id = $1 AND skin_id = ANY($2)
-	`, *profileID, ids)
+	query := "SELECT skin_id, slot, url FROM user_skin_banners WHERE user_id = ? AND skin_id IN (" + strings.Join(placeholders, ",") + ")"
+	rows, err := h.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return list
 	}
@@ -139,13 +153,13 @@ func currentProfileID(r *http.Request) *uuid.UUID {
 }
 
 func (h *Handler) ListPresets(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.pool.Query(r.Context(), `
+	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT id, name, description, banner_url, background_url, thumbnail_url,
 		       button_style, accent_color, accent_secondary, animation_type,
 		       is_public, is_preset, banners, owner_id, created_at, updated_at
 		FROM skins
 		WHERE is_preset = true
-		ORDER BY CASE WHEN name = $1 THEN 0 ELSE 1 END, created_at ASC, name ASC
+		ORDER BY CASE WHEN name = ? THEN 0 ELSE 1 END, created_at ASC, name ASC
 	`, StandardSkinName)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to load preset skins")
@@ -155,18 +169,11 @@ func (h *Handler) ListPresets(w http.ResponseWriter, r *http.Request) {
 
 	out := make([]Skin, 0, 15)
 	for rows.Next() {
-		var s Skin
-		var raw []byte
-		if err := rows.Scan(
-			&s.ID, &s.Name, &s.Description, &s.BannerURL, &s.BackgroundURL, &s.ThumbnailURL,
-			&s.ButtonStyle, &s.AccentColor, &s.AccentSecondary, &s.AnimationType,
-			&s.IsPublic, &s.IsPreset, &raw, &s.OwnerID, &s.CreatedAt, &s.UpdatedAt,
-		); err != nil {
+		s, err := scanSkin(rows)
+		if err != nil {
 			writeErr(w, http.StatusInternalServerError, "failed to scan preset skin")
 			return
 		}
-		s.Banners = make(map[string]string)
-		_ = json.Unmarshal(raw, &s.Banners)
 		out = append(out, s)
 	}
 	out = h.applyUserOverrides(r.Context(), currentProfileID(r), out)
@@ -176,20 +183,20 @@ func (h *Handler) ListPresets(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ListAll(w http.ResponseWriter, r *http.Request) {
 	pid := currentProfileID(r)
 	var (
-		rows pgx.Rows
+		rows *sql.Rows
 		err  error
 	)
 	if pid != nil {
-		rows, err = h.pool.Query(r.Context(), `
+		rows, err = h.db.QueryContext(r.Context(), `
 			SELECT id, name, description, banner_url, background_url, thumbnail_url,
 			       button_style, accent_color, accent_secondary, animation_type,
 			       is_public, is_preset, banners, owner_id, created_at, updated_at
 			FROM skins
-			WHERE is_public = true OR owner_id = $1
+			WHERE is_public = true OR owner_id = ?
 			ORDER BY is_preset DESC, created_at DESC
 		`, *pid)
 	} else {
-		rows, err = h.pool.Query(r.Context(), `
+		rows, err = h.db.QueryContext(r.Context(), `
 			SELECT id, name, description, banner_url, background_url, thumbnail_url,
 			       button_style, accent_color, accent_secondary, animation_type,
 			       is_public, is_preset, banners, owner_id, created_at, updated_at
@@ -206,18 +213,11 @@ func (h *Handler) ListAll(w http.ResponseWriter, r *http.Request) {
 
 	out := make([]Skin, 0)
 	for rows.Next() {
-		var s Skin
-		var raw []byte
-		if err := rows.Scan(
-			&s.ID, &s.Name, &s.Description, &s.BannerURL, &s.BackgroundURL, &s.ThumbnailURL,
-			&s.ButtonStyle, &s.AccentColor, &s.AccentSecondary, &s.AnimationType,
-			&s.IsPublic, &s.IsPreset, &raw, &s.OwnerID, &s.CreatedAt, &s.UpdatedAt,
-		); err != nil {
+		s, err := scanSkin(rows)
+		if err != nil {
 			writeErr(w, http.StatusInternalServerError, "failed to scan skin")
 			return
 		}
-		s.Banners = make(map[string]string)
-		_ = json.Unmarshal(raw, &s.Banners)
 		out = append(out, s)
 	}
 	out = h.applyUserOverrides(r.Context(), pid, out)
@@ -229,22 +229,22 @@ func (h *Handler) GetActive(w http.ResponseWriter, r *http.Request) {
 	var s Skin
 	var err error
 	if u != nil {
-		s, err = scanSkin(h.pool.QueryRow(r.Context(), `
+		s, err = scanSkin(h.db.QueryRowContext(r.Context(), `
 			SELECT s.id, s.name, s.description, s.banner_url, s.background_url, s.thumbnail_url,
 			       s.button_style, s.accent_color, s.accent_secondary, s.animation_type,
 			       s.is_public, s.is_preset, s.banners, s.owner_id, s.created_at, s.updated_at
 			FROM user_profiles up
 			JOIN skins s ON s.id = up.active_skin_id
-			WHERE up.id = $1
+			WHERE up.id = ?
 		`, u.ProfileID))
 	}
-	if u == nil || errors.Is(err, pgx.ErrNoRows) {
-		s, err = scanSkin(h.pool.QueryRow(r.Context(), `
+	if u == nil || errors.Is(err, sql.ErrNoRows) {
+		s, err = scanSkin(h.db.QueryRowContext(r.Context(), `
 			SELECT id, name, description, banner_url, background_url, thumbnail_url,
 			       button_style, accent_color, accent_secondary, animation_type,
 			       is_public, is_preset, banners, owner_id, created_at, updated_at
 			FROM skins
-			WHERE name = $1 AND is_preset = true
+			WHERE name = ? AND is_preset = true
 			LIMIT 1
 		`, StandardSkinName))
 	}
@@ -262,14 +262,14 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid skin id")
 		return
 	}
-	s, err := scanSkin(h.pool.QueryRow(r.Context(), `
+	s, err := scanSkin(h.db.QueryRowContext(r.Context(), `
 		SELECT id, name, description, banner_url, background_url, thumbnail_url,
 		       button_style, accent_color, accent_secondary, animation_type,
 		       is_public, is_preset, banners, owner_id, created_at, updated_at
-		FROM skins WHERE id = $1
+		FROM skins WHERE id = ?
 	`, id))
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
 			writeErr(w, http.StatusNotFound, "skin not found")
 			return
 		}
@@ -291,14 +291,14 @@ func (h *Handler) Activate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid skin id")
 		return
 	}
-	s, err := scanSkin(h.pool.QueryRow(r.Context(), `
+	s, err := scanSkin(h.db.QueryRowContext(r.Context(), `
 		SELECT id, name, description, banner_url, background_url, thumbnail_url,
 		       button_style, accent_color, accent_secondary, animation_type,
 		       is_public, is_preset, banners, owner_id, created_at, updated_at
-		FROM skins WHERE id = $1 AND (is_public = true OR owner_id = $2)
+		FROM skins WHERE id = ? AND (is_public = true OR owner_id = ?)
 	`, id, u.ProfileID))
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
 			writeErr(w, http.StatusNotFound, "skin not found")
 			return
 		}
@@ -306,9 +306,9 @@ func (h *Handler) Activate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := h.pool.Exec(r.Context(), `
-		UPDATE user_profiles SET active_skin_id = $1, updated_at = now() WHERE id = $2
-	`, s.ID, u.ProfileID); err != nil {
+	if _, err := h.db.ExecContext(r.Context(), `
+		UPDATE user_profiles SET active_skin_id = ?, updated_at = ? WHERE id = ?
+	`, s.ID, time.Now().UTC(), u.ProfileID); err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to activate skin")
 		return
 	}
@@ -339,14 +339,14 @@ func (h *Handler) UploadBanner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s, err := scanSkin(h.pool.QueryRow(r.Context(), `
+	s, err := scanSkin(h.db.QueryRowContext(r.Context(), `
 		SELECT id, name, description, banner_url, background_url, thumbnail_url,
 		       button_style, accent_color, accent_secondary, animation_type,
 		       is_public, is_preset, banners, owner_id, created_at, updated_at
-		FROM skins WHERE id = $1
+		FROM skins WHERE id = ?
 	`, skinID))
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
 			writeErr(w, http.StatusNotFound, "skin not found")
 			return
 		}
@@ -396,20 +396,20 @@ func (h *Handler) UploadBanner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Remove previous override file if present
 	var oldURL string
-	if err := h.pool.QueryRow(r.Context(), `
-		SELECT url FROM user_skin_banners WHERE user_id = $1 AND skin_id = $2 AND slot = $3
+	if err := h.db.QueryRowContext(r.Context(), `
+		SELECT url FROM user_skin_banners WHERE user_id = ? AND skin_id = ? AND slot = ?
 	`, u.ProfileID, skinID, slot).Scan(&oldURL); err == nil && oldURL != "" {
 		_ = h.store.Delete(r.Context(), oldURL)
 	}
 
-	_, err = h.pool.Exec(r.Context(), `
-		INSERT INTO user_skin_banners (user_id, skin_id, slot, url, updated_at)
-		VALUES ($1, $2, $3, $4, now())
+	now := time.Now().UTC()
+	_, err = h.db.ExecContext(r.Context(), `
+		INSERT INTO user_skin_banners (id, user_id, skin_id, slot, url, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (user_id, skin_id, slot) DO UPDATE
-		SET url = EXCLUDED.url, updated_at = now()
-	`, u.ProfileID, skinID, slot, bannerURL)
+		SET url = EXCLUDED.url, updated_at = EXCLUDED.updated_at
+	`, uuid.New(), u.ProfileID, skinID, slot, bannerURL, now)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to save banner override")
 		return
@@ -438,20 +438,20 @@ func (h *Handler) ResetBanner(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var oldURL string
-	err = h.pool.QueryRow(r.Context(), `
-		DELETE FROM user_skin_banners
-		WHERE user_id = $1 AND skin_id = $2 AND slot = $3
-		RETURNING url
-	`, u.ProfileID, skinID, slot).Scan(&oldURL)
-	if err == nil && oldURL != "" {
+	if err := h.db.QueryRowContext(r.Context(), `
+		SELECT url FROM user_skin_banners WHERE user_id = ? AND skin_id = ? AND slot = ?
+	`, u.ProfileID, skinID, slot).Scan(&oldURL); err == nil && oldURL != "" {
 		_ = h.store.Delete(r.Context(), oldURL)
 	}
+	_, _ = h.db.ExecContext(r.Context(), `
+		DELETE FROM user_skin_banners WHERE user_id = ? AND skin_id = ? AND slot = ?
+	`, u.ProfileID, skinID, slot)
 
-	s, err := scanSkin(h.pool.QueryRow(r.Context(), `
+	s, err := scanSkin(h.db.QueryRowContext(r.Context(), `
 		SELECT id, name, description, banner_url, background_url, thumbnail_url,
 		       button_style, accent_color, accent_secondary, animation_type,
 		       is_public, is_preset, banners, owner_id, created_at, updated_at
-		FROM skins WHERE id = $1
+		FROM skins WHERE id = ?
 	`, skinID))
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "skin not found")
@@ -462,9 +462,6 @@ func (h *Handler) ResetBanner(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, list[0])
 }
 
-// CreateCustom creates a user's custom skin from 1 to 4 uploaded photos (multipart fields:
-// home, search, library, player — or files[]), cropping each to 1200x400 WebP and extracting
-// dominant accent colors from the first photo.
 func (h *Handler) CreateCustom(w http.ResponseWriter, r *http.Request) {
 	u := auth.CurrentUser(r.Context())
 	if u == nil {
@@ -495,7 +492,6 @@ func (h *Handler) CreateCustom(w http.ResponseWriter, r *http.Request) {
 	rawBySlot := make(map[string][]byte)
 	var firstRaw []byte
 
-	// Support named slot fields (home, search, library, player)
 	for _, slot := range slotsOrder {
 		if f, _, err := r.FormFile(slot); err == nil {
 			b, readErr := io.ReadAll(io.LimitReader(f, media.MaxImageBytes+1))
@@ -509,7 +505,6 @@ func (h *Handler) CreateCustom(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Also support generic "files" array (1..4 photos mapped to slots in order)
 	if len(rawBySlot) == 0 && r.MultipartForm != nil && len(r.MultipartForm.File["files"]) > 0 {
 		for i, fh := range r.MultipartForm.File["files"] {
 			if i >= len(slotsOrder) {
@@ -572,7 +567,6 @@ func (h *Handler) CreateCustom(w http.ResponseWriter, r *http.Request) {
 			firstURL = url
 		}
 	}
-	// Fill any omitted slots with the first uploaded banner
 	for _, slot := range slotsOrder {
 		if banners[slot] == "" {
 			banners[slot] = firstURL
@@ -580,22 +574,38 @@ func (h *Handler) CreateCustom(w http.ResponseWriter, r *http.Request) {
 	}
 
 	bannersJSON, _ := json.Marshal(banners)
-	s, err := scanSkin(h.pool.QueryRow(r.Context(), `
+	now := time.Now().UTC()
+	_, err = h.db.ExecContext(r.Context(), `
 		INSERT INTO skins (
 			id, name, description, banner_url, background_url, button_style,
-			accent_color, accent_secondary, animation_type, is_public, is_preset, banners, owner_id
+			accent_color, accent_secondary, animation_type, is_public, is_preset, banners, owner_id, created_at, updated_at
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, false, false, $10::jsonb, $11)
-		RETURNING id, name, description, banner_url, background_url, thumbnail_url,
-		          button_style, accent_color, accent_secondary, animation_type,
-		          is_public, is_preset, banners, owner_id, created_at, updated_at
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, false, false, ?, ?, ?, ?)
 	`, skinUUID, name, description, banners["home"], banners["player"], buttonStyle,
-		accentPrimary, accentSecondary, animationType, string(bannersJSON), u.ProfileID))
+		accentPrimary, accentSecondary, animationType, string(bannersJSON), u.ProfileID, now, now)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to create custom skin")
 		return
 	}
-	writeJSON(w, http.StatusCreated, s)
+
+	pid := u.ProfileID
+	writeJSON(w, http.StatusCreated, Skin{
+		ID:              skinUUID,
+		Name:            name,
+		Description:     description,
+		BannerURL:       banners["home"],
+		BackgroundURL:   banners["player"],
+		ButtonStyle:     buttonStyle,
+		AccentColor:     accentPrimary,
+		AccentSecondary: accentSecondary,
+		AnimationType:   animationType,
+		IsPublic:        false,
+		IsPreset:        false,
+		Banners:         banners,
+		OwnerID:         &pid,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	})
 }
 
 func (h *Handler) DeleteCustom(w http.ResponseWriter, r *http.Request) {
@@ -610,23 +620,29 @@ func (h *Handler) DeleteCustom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var bannersRaw []byte
-	err = h.pool.QueryRow(r.Context(), `
-		DELETE FROM skins
-		WHERE id = $1 AND is_preset = false AND (owner_id = $2 OR $3 = true)
-		RETURNING banners
+	var bannersRaw string
+	err = h.db.QueryRowContext(r.Context(), `
+		SELECT banners FROM skins WHERE id = ? AND is_preset = false AND (owner_id = ? OR ? = true)
 	`, id, u.ProfileID, u.IsAdmin).Scan(&bannersRaw)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
 			writeErr(w, http.StatusNotFound, "custom skin not found or cannot be deleted")
 			return
 		}
+		writeErr(w, http.StatusInternalServerError, "failed to lookup skin")
+		return
+	}
+
+	_, err = h.db.ExecContext(r.Context(), `
+		DELETE FROM skins WHERE id = ? AND is_preset = false AND (owner_id = ? OR ? = true)
+	`, id, u.ProfileID, u.IsAdmin)
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to delete skin")
 		return
 	}
 
 	var banners map[string]string
-	if json.Unmarshal(bannersRaw, &banners) == nil {
+	if json.Unmarshal([]byte(bannersRaw), &banners) == nil {
 		for _, url := range banners {
 			_ = h.store.Delete(r.Context(), url)
 		}

@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Teslyar75/My_Lab_Star_GO/internal/db"
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/tracks"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const DefaultCacheTTL = 5 * time.Minute
@@ -96,12 +96,12 @@ func RankRecommendations(history []tracks.Track, catalog []tracks.Track, limit i
 }
 
 type Service struct {
-	pool  *pgxpool.Pool
+	db    *db.DB
 	cache *Cache
 }
 
-func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, cache: NewCache(DefaultCacheTTL)}
+func NewService(database *db.DB) *Service {
+	return &Service{db: database, cache: NewCache(DefaultCacheTTL)}
 }
 
 func (s *Service) ForUser(ctx context.Context, profileID uuid.UUID, limit int) ([]tracks.Track, error) {
@@ -115,11 +115,11 @@ func (s *Service) ForUser(ctx context.Context, profileID uuid.UUID, limit int) (
 		return cached, nil
 	}
 
-	histRows, err := s.pool.Query(ctx, `
+	histRows, err := s.db.QueryContext(ctx, `
 		SELECT t.id, t.title, t.artist, t.album_id, t.duration, t.file_url, t.image_url, t.genre, t.play_count, t.jamendo_id, t.created_at
 		FROM listening_history lh
 		JOIN tracks t ON t.id = lh.track_id
-		WHERE lh.user_id = $1
+		WHERE lh.user_id = ?
 		ORDER BY lh.played_at DESC
 		LIMIT 200
 	`, profileID)
@@ -130,14 +130,14 @@ func (s *Service) ForUser(ctx context.Context, profileID uuid.UUID, limit int) (
 
 	var history []tracks.Track
 	for histRows.Next() {
-		var t tracks.Track
-		if err := histRows.Scan(&t.ID, &t.Title, &t.Artist, &t.AlbumID, &t.Duration, &t.FileURL, &t.ImageURL, &t.Genre, &t.PlayCount, &t.JamendoID, &t.CreatedAt); err != nil {
+		t, err := tracks.ScanTrack(histRows)
+		if err != nil {
 			return nil, err
 		}
 		history = append(history, t)
 	}
 
-	catRows, err := s.pool.Query(ctx, `
+	catRows, err := s.db.QueryContext(ctx, `
 		SELECT id, title, artist, album_id, duration, file_url, image_url, genre, play_count, jamendo_id, created_at
 		FROM tracks
 		ORDER BY play_count DESC, created_at DESC
@@ -150,8 +150,8 @@ func (s *Service) ForUser(ctx context.Context, profileID uuid.UUID, limit int) (
 
 	var catalog []tracks.Track
 	for catRows.Next() {
-		var t tracks.Track
-		if err := catRows.Scan(&t.ID, &t.Title, &t.Artist, &t.AlbumID, &t.Duration, &t.FileURL, &t.ImageURL, &t.Genre, &t.PlayCount, &t.JamendoID, &t.CreatedAt); err != nil {
+		t, err := tracks.ScanTrack(catRows)
+		if err != nil {
 			return nil, err
 		}
 		catalog = append(catalog, t)

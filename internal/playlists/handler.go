@@ -1,6 +1,7 @@
 package playlists
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -8,11 +9,10 @@ import (
 	"time"
 
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/auth"
+	"github.com/Teslyar75/My_Lab_Star_GO/internal/db"
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/tracks"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Playlist struct {
@@ -28,11 +28,11 @@ type Playlist struct {
 }
 
 type Handler struct {
-	pool *pgxpool.Pool
+	db *db.DB
 }
 
-func NewHandler(pool *pgxpool.Pool) *Handler {
-	return &Handler{pool: pool}
+func NewHandler(database *db.DB) *Handler {
+	return &Handler{db: database}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -45,7 +45,7 @@ func writeErr(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
-func scanPlaylists(rows pgx.Rows) ([]Playlist, error) {
+func scanPlaylists(rows *sql.Rows) ([]Playlist, error) {
 	defer rows.Close()
 	out := make([]Playlist, 0)
 	for rows.Next() {
@@ -59,7 +59,7 @@ func scanPlaylists(rows pgx.Rows) ([]Playlist, error) {
 }
 
 func (h *Handler) ListPublic(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.pool.Query(r.Context(), `
+	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT id, name, description, image_url, owner_id, is_public, created_at, updated_at
 		FROM playlists
 		WHERE is_public = true
@@ -83,10 +83,10 @@ func (h *Handler) ListMine(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	rows, err := h.pool.Query(r.Context(), `
+	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT id, name, description, image_url, owner_id, is_public, created_at, updated_at
 		FROM playlists
-		WHERE owner_id = $1
+		WHERE owner_id = ?
 		ORDER BY created_at DESC
 	`, u.ProfileID)
 	if err != nil {
@@ -108,12 +108,12 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var p Playlist
-	err = h.pool.QueryRow(r.Context(), `
+	err = h.db.QueryRowContext(r.Context(), `
 		SELECT id, name, description, image_url, owner_id, is_public, created_at, updated_at
-		FROM playlists WHERE id = $1
+		FROM playlists WHERE id = ?
 	`, id).Scan(&p.ID, &p.Name, &p.Description, &p.ImageURL, &p.OwnerID, &p.IsPublic, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
 			writeErr(w, http.StatusNotFound, "playlist not found")
 			return
 		}
@@ -127,11 +127,11 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, err := h.pool.Query(r.Context(), `
+	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT t.id, t.title, t.artist, t.album_id, t.duration, t.file_url, t.image_url, t.genre, t.play_count, t.jamendo_id, t.created_at
 		FROM playlist_tracks pt
 		JOIN tracks t ON t.id = pt.track_id
-		WHERE pt.playlist_id = $1
+		WHERE pt.playlist_id = ?
 		ORDER BY pt.position ASC, pt.added_at ASC
 	`, id)
 	if err != nil {
@@ -142,8 +142,8 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 
 	p.Tracks = make([]tracks.Track, 0)
 	for rows.Next() {
-		var t tracks.Track
-		if err := rows.Scan(&t.ID, &t.Title, &t.Artist, &t.AlbumID, &t.Duration, &t.FileURL, &t.ImageURL, &t.Genre, &t.PlayCount, &t.JamendoID, &t.CreatedAt); err != nil {
+		t, err := tracks.ScanTrack(rows)
+		if err != nil {
 			writeErr(w, http.StatusInternalServerError, "failed to scan playlist track")
 			return
 		}
@@ -178,19 +178,26 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		isPublic = *req.IsPublic
 	}
 
-	var p Playlist
-	err := h.pool.QueryRow(r.Context(), `
-		INSERT INTO playlists (name, description, image_url, owner_id, is_public)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, name, description, image_url, owner_id, is_public, created_at, updated_at
-	`, name, strings.TrimSpace(req.Description), strings.TrimSpace(req.ImageURL), u.ProfileID, isPublic).Scan(
-		&p.ID, &p.Name, &p.Description, &p.ImageURL, &p.OwnerID, &p.IsPublic, &p.CreatedAt, &p.UpdatedAt,
-	)
+	id := uuid.New()
+	now := time.Now().UTC()
+	_, err := h.db.ExecContext(r.Context(), `
+		INSERT INTO playlists (id, name, description, image_url, owner_id, is_public, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	`, id, name, strings.TrimSpace(req.Description), strings.TrimSpace(req.ImageURL), u.ProfileID, isPublic, now, now)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to create playlist")
 		return
 	}
-	writeJSON(w, http.StatusCreated, p)
+	writeJSON(w, http.StatusCreated, Playlist{
+		ID:          id,
+		Name:        name,
+		Description: strings.TrimSpace(req.Description),
+		ImageURL:    strings.TrimSpace(req.ImageURL),
+		OwnerID:     u.ProfileID,
+		IsPublic:    isPublic,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	})
 }
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
@@ -215,25 +222,30 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var p Playlist
-	err = h.pool.QueryRow(r.Context(), `
+	now := time.Now().UTC()
+	res, err := h.db.ExecContext(r.Context(), `
 		UPDATE playlists
-		SET name = COALESCE($3, name),
-		    description = COALESCE($4, description),
-		    image_url = COALESCE($5, image_url),
-		    is_public = COALESCE($6, is_public),
-		    updated_at = now()
-		WHERE id = $1 AND (owner_id = $2 OR $7 = true)
-		RETURNING id, name, description, image_url, owner_id, is_public, created_at, updated_at
-	`, id, u.ProfileID, req.Name, req.Description, req.ImageURL, req.IsPublic, u.IsAdmin).Scan(
-		&p.ID, &p.Name, &p.Description, &p.ImageURL, &p.OwnerID, &p.IsPublic, &p.CreatedAt, &p.UpdatedAt,
-	)
+		SET name = COALESCE(?, name),
+		    description = COALESCE(?, description),
+		    image_url = COALESCE(?, image_url),
+		    is_public = COALESCE(?, is_public),
+		    updated_at = ?
+		WHERE id = ? AND (owner_id = ? OR ? = true)
+	`, req.Name, req.Description, req.ImageURL, req.IsPublic, now, id, u.ProfileID, u.IsAdmin)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeErr(w, http.StatusNotFound, "playlist not found or forbidden")
-			return
-		}
 		writeErr(w, http.StatusInternalServerError, "failed to update playlist")
+		return
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		writeErr(w, http.StatusNotFound, "playlist not found or forbidden")
+		return
+	}
+	var p Playlist
+	if err := h.db.QueryRowContext(r.Context(), `
+		SELECT id, name, description, image_url, owner_id, is_public, created_at, updated_at
+		FROM playlists WHERE id = ?
+	`, id).Scan(&p.ID, &p.Name, &p.Description, &p.ImageURL, &p.OwnerID, &p.IsPublic, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		writeErr(w, http.StatusInternalServerError, "failed to reload playlist")
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
@@ -250,14 +262,14 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid playlist id")
 		return
 	}
-	tag, err := h.pool.Exec(r.Context(), `
-		DELETE FROM playlists WHERE id = $1 AND (owner_id = $2 OR $3 = true)
+	res, err := h.db.ExecContext(r.Context(), `
+		DELETE FROM playlists WHERE id = ? AND (owner_id = ? OR ? = true)
 	`, id, u.ProfileID, u.IsAdmin)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to delete playlist")
 		return
 	}
-	if tag.RowsAffected() == 0 {
+	if n, _ := res.RowsAffected(); n == 0 {
 		writeErr(w, http.StatusNotFound, "playlist not found or forbidden")
 		return
 	}
@@ -284,8 +296,8 @@ func (h *Handler) AddTrack(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var ownerID uuid.UUID
-	if err := h.pool.QueryRow(r.Context(), `SELECT owner_id FROM playlists WHERE id = $1`, playlistID).Scan(&ownerID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+	if err := h.db.QueryRowContext(r.Context(), `SELECT owner_id FROM playlists WHERE id = ?`, playlistID).Scan(&ownerID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
 			writeErr(w, http.StatusNotFound, "playlist not found")
 			return
 		}
@@ -297,11 +309,11 @@ func (h *Handler) AddTrack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, err = h.pool.Exec(r.Context(), `
-		INSERT INTO playlist_tracks (playlist_id, track_id, position)
-		VALUES ($1, $2, COALESCE((SELECT MAX(position) + 1 FROM playlist_tracks WHERE playlist_id = $1), 0))
+	_, err = h.db.ExecContext(r.Context(), `
+		INSERT INTO playlist_tracks (id, playlist_id, track_id, position, added_at)
+		VALUES (?, ?, ?, COALESCE((SELECT MAX(position) + 1 FROM playlist_tracks WHERE playlist_id = ?), 0), ?)
 		ON CONFLICT (playlist_id, track_id) DO NOTHING
-	`, playlistID, req.TrackID)
+	`, uuid.New(), playlistID, req.TrackID, playlistID, time.Now().UTC())
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "failed to add track to playlist")
 		return
@@ -327,8 +339,8 @@ func (h *Handler) RemoveTrack(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var ownerID uuid.UUID
-	if err := h.pool.QueryRow(r.Context(), `SELECT owner_id FROM playlists WHERE id = $1`, playlistID).Scan(&ownerID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+	if err := h.db.QueryRowContext(r.Context(), `SELECT owner_id FROM playlists WHERE id = ?`, playlistID).Scan(&ownerID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
 			writeErr(w, http.StatusNotFound, "playlist not found")
 			return
 		}
@@ -340,8 +352,8 @@ func (h *Handler) RemoveTrack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, err = h.pool.Exec(r.Context(), `
-		DELETE FROM playlist_tracks WHERE playlist_id = $1 AND track_id = $2
+	_, err = h.db.ExecContext(r.Context(), `
+		DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?
 	`, playlistID, trackID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to remove track")

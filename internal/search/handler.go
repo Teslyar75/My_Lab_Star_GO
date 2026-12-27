@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/albums"
+	"github.com/Teslyar75/My_Lab_Star_GO/internal/db"
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/tracks"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type ArtistResult struct {
@@ -24,11 +24,11 @@ type SearchResponse struct {
 }
 
 type Handler struct {
-	pool *pgxpool.Pool
+	db *db.DB
 }
 
-func NewHandler(pool *pgxpool.Pool) *Handler {
-	return &Handler{pool: pool}
+func NewHandler(database *db.DB) *Handler {
+	return &Handler{db: database}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -49,31 +49,30 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, res)
 		return
 	}
-	pattern := "%" + q + "%"
+	pattern := "%" + strings.ToLower(q) + "%"
 
-	if rows, err := h.pool.Query(r.Context(), `
+	if rows, err := h.db.QueryContext(r.Context(), `
 		SELECT id, title, artist, album_id, duration, file_url, image_url, genre, play_count, jamendo_id, created_at
 		FROM tracks
-		WHERE title ILIKE $1 OR artist ILIKE $1 OR genre ILIKE $1
+		WHERE LOWER(title) LIKE ? OR LOWER(artist) LIKE ? OR LOWER(genre) LIKE ?
 		ORDER BY play_count DESC, created_at DESC
 		LIMIT 25
-	`, pattern); err == nil {
+	`, pattern, pattern, pattern); err == nil {
 		defer rows.Close()
 		for rows.Next() {
-			var t tracks.Track
-			if rows.Scan(&t.ID, &t.Title, &t.Artist, &t.AlbumID, &t.Duration, &t.FileURL, &t.ImageURL, &t.Genre, &t.PlayCount, &t.JamendoID, &t.CreatedAt) == nil {
+			if t, err := tracks.ScanTrack(rows); err == nil {
 				res.Tracks = append(res.Tracks, t)
 			}
 		}
 	}
 
-	if rows, err := h.pool.Query(r.Context(), `
+	if rows, err := h.db.QueryContext(r.Context(), `
 		SELECT id, title, artist, image_url, release_year, created_at
 		FROM albums
-		WHERE title ILIKE $1 OR artist ILIKE $1
+		WHERE LOWER(title) LIKE ? OR LOWER(artist) LIKE ?
 		ORDER BY created_at DESC
 		LIMIT 15
-	`, pattern); err == nil {
+	`, pattern, pattern); err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var a albums.Album
@@ -83,10 +82,10 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if rows, err := h.pool.Query(r.Context(), `
+	if rows, err := h.db.QueryContext(r.Context(), `
 		SELECT artist, COUNT(*), COALESCE(MAX(image_url), '')
 		FROM tracks
-		WHERE artist ILIKE $1
+		WHERE LOWER(artist) LIKE ?
 		GROUP BY artist
 		ORDER BY COUNT(*) DESC, artist ASC
 		LIMIT 15

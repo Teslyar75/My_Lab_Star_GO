@@ -88,16 +88,13 @@ CREATE TABLE IF NOT EXISTS tracks (
     image_url VARCHAR(512) NOT NULL DEFAULT '',
     genre VARCHAR(100) NOT NULL DEFAULT '',
     play_count INTEGER NOT NULL DEFAULT 0,
-    jamendo_id VARCHAR(64),
+    jamendo_id VARCHAR(64) UNIQUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS ix_tracks_album_id ON tracks (album_id);
 CREATE INDEX IF NOT EXISTS ix_tracks_genre ON tracks (genre);
 CREATE INDEX IF NOT EXISTS ix_tracks_artist ON tracks (artist);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_tracks_jamendo_id
-    ON tracks (jamendo_id)
-    WHERE jamendo_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS playlists (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

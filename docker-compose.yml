@@ -29,6 +29,7 @@ services:
     environment:
       PORT: "8080"
       ENV: ${ENV:-production}
+      DB_DRIVER: postgres
       BASE_URL: ${BASE_URL:-http://localhost:8080}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000,http://localhost:8081}
@@ -38,6 +39,7 @@ services:
       JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-168h}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-admin@example.com,test@example.com}
       MEDIA_DIR: /app/media
+      WEB_DIST_DIR: ${WEB_DIST_DIR:-}
       JAMENDO_CLIENT_ID: ${JAMENDO_CLIENT_ID:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}

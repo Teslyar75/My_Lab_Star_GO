@@ -10,9 +10,13 @@
 *.out
 coverage.html
 
-# Environment & local media
+# Environment, local SQLite DB & local media
 .env
 .env.local
+/data/
+*.db
+*.db-shm
+*.db-wal
 /media/
 /uploads/
 

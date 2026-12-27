@@ -1,6 +1,7 @@
 package users
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -8,9 +9,8 @@ import (
 	"time"
 
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/auth"
+	"github.com/Teslyar75/My_Lab_Star_GO/internal/db"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Profile struct {
@@ -27,11 +27,11 @@ type Profile struct {
 }
 
 type Handler struct {
-	pool *pgxpool.Pool
+	db *db.DB
 }
 
-func NewHandler(pool *pgxpool.Pool) *Handler {
-	return &Handler{pool: pool}
+func NewHandler(database *db.DB) *Handler {
+	return &Handler{db: database}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -52,19 +52,28 @@ func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var p Profile
-	err := h.pool.QueryRow(r.Context(), `
+	var avatar sql.NullString
+	var activeSkin uuid.NullUUID
+	err := h.db.QueryRowContext(r.Context(), `
 		SELECT up.id, up.auth_user_id, au.email, up.username, up.avatar_url, up.bio, up.active_skin_id, up.created_at, up.updated_at
 		FROM user_profiles up
 		JOIN auth_users au ON au.id = up.auth_user_id
-		WHERE up.id = $1
-	`, u.ProfileID).Scan(&p.ID, &p.AuthUserID, &p.Email, &p.Username, &p.AvatarURL, &p.Bio, &p.ActiveSkinID, &p.CreatedAt, &p.UpdatedAt)
+		WHERE up.id = ?
+	`, u.ProfileID).Scan(&p.ID, &p.AuthUserID, &p.Email, &p.Username, &avatar, &p.Bio, &activeSkin, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
 			writeErr(w, http.StatusNotFound, "profile not found")
 			return
 		}
 		writeErr(w, http.StatusInternalServerError, "failed to fetch profile")
 		return
+	}
+	if avatar.Valid {
+		p.AvatarURL = &avatar.String
+	}
+	if activeSkin.Valid {
+		id := activeSkin.UUID
+		p.ActiveSkinID = &id
 	}
 	p.IsAdmin = u.IsAdmin
 	writeJSON(w, http.StatusOK, p)
@@ -95,27 +104,22 @@ func (h *Handler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 		req.Username = &trimmed
 	}
 
-	var p Profile
-	err := h.pool.QueryRow(r.Context(), `
+	now := time.Now().UTC()
+	res, err := h.db.ExecContext(r.Context(), `
 		UPDATE user_profiles
-		SET username = COALESCE($2, username),
-		    avatar_url = COALESCE($3, avatar_url),
-		    bio = COALESCE($4, bio),
-		    updated_at = now()
-		WHERE id = $1
-		RETURNING id, auth_user_id, username, avatar_url, bio, active_skin_id, created_at, updated_at
-	`, u.ProfileID, req.Username, req.AvatarURL, req.Bio).Scan(
-		&p.ID, &p.AuthUserID, &p.Username, &p.AvatarURL, &p.Bio, &p.ActiveSkinID, &p.CreatedAt, &p.UpdatedAt,
-	)
+		SET username = COALESCE(?, username),
+		    avatar_url = COALESCE(?, avatar_url),
+		    bio = COALESCE(?, bio),
+		    updated_at = ?
+		WHERE id = ?
+	`, req.Username, req.AvatarURL, req.Bio, now, u.ProfileID)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeErr(w, http.StatusNotFound, "profile not found")
-			return
-		}
 		writeErr(w, http.StatusInternalServerError, "failed to update profile")
 		return
 	}
-	p.Email = u.Email
-	p.IsAdmin = u.IsAdmin
-	writeJSON(w, http.StatusOK, p)
+	if n, _ := res.RowsAffected(); n == 0 {
+		writeErr(w, http.StatusNotFound, "profile not found")
+		return
+	}
+	h.GetMe(w, r)
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"log"
 	"time"
 
@@ -9,7 +10,6 @@ import (
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/config"
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/db"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
 type seedAlbum struct {
@@ -36,7 +36,6 @@ var demoAlbums = []seedAlbum{
 	{Title: "Eastern Dreams", Artist: "Various Artists", ImageURL: "/media/albums/4.jpg", ReleaseYear: 2024},
 }
 
-// Explicit AlbumIndex fixes the old seed.py off-by-one slicing bug across the 18 demo tracks.
 var demoTracks = []seedTrack{
 	// Album 0: Urban Nights (4 tracks)
 	{Title: "City Rain", Artist: "Urban Echo", AlbumIndex: 0, Duration: 39, FileURL: "/media/songs/7.mp3", ImageURL: "/media/cover-images/7.jpg", Genre: "Electronic"},
@@ -72,40 +71,44 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	pool, err := db.Connect(ctx, cfg.DatabaseURL)
+	database, err := db.Connect(ctx, cfg)
 	if err != nil {
-		log.Fatalf("connect db: %v", err)
+		log.Fatalf("connect db (%s): %v", cfg.DBDriver, err)
 	}
-	defer pool.Close()
+	defer database.Close()
 
-	if err := db.Migrate(ctx, pool); err != nil {
-		log.Fatalf("migrate db: %v", err)
+	if err := db.Migrate(ctx, database); err != nil {
+		log.Fatalf("migrate db (%s): %v", cfg.DBDriver, err)
 	}
+
+	now := time.Now().UTC()
 
 	// 1. Demo user test@example.com / test123
 	var profileID uuid.UUID
-	err = pool.QueryRow(ctx, `
-		SELECT up.id FROM auth_users au JOIN user_profiles up ON up.auth_user_id = au.id WHERE au.email = $1
+	err = database.QueryRowContext(ctx, `
+		SELECT up.id FROM auth_users au JOIN user_profiles up ON up.auth_user_id = au.id WHERE au.email = ?
 	`, "test@example.com").Scan(&profileID)
-	if err == pgx.ErrNoRows {
+	if err == sql.ErrNoRows {
 		hash, err := auth.HashPassword("test123")
 		if err != nil {
 			log.Fatalf("hash demo password: %v", err)
 		}
-		var userID uuid.UUID
-		if err := pool.QueryRow(ctx, `
-			INSERT INTO auth_users (email, password_hash) VALUES ($1, $2) RETURNING id
-		`, "test@example.com", hash).Scan(&userID); err != nil {
+		userID := uuid.New()
+		if _, err := database.ExecContext(ctx, `
+			INSERT INTO auth_users (id, email, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+		`, userID, "test@example.com", hash, now, now); err != nil {
 			log.Fatalf("insert demo auth_user: %v", err)
 		}
-		var skinID *uuid.UUID
+		var skinArg any
 		var sid uuid.UUID
-		if pool.QueryRow(ctx, `SELECT id FROM skins WHERE name = 'Стандартный' AND is_preset = true LIMIT 1`).Scan(&sid) == nil {
-			skinID = &sid
+		if database.QueryRowContext(ctx, `SELECT id FROM skins WHERE name = 'Стандартный' AND is_preset = true LIMIT 1`).Scan(&sid) == nil {
+			skinArg = sid
 		}
-		if err := pool.QueryRow(ctx, `
-			INSERT INTO user_profiles (auth_user_id, username, active_skin_id) VALUES ($1, $2, $3) RETURNING id
-		`, userID, "testuser", skinID).Scan(&profileID); err != nil {
+		profileID = uuid.New()
+		if _, err := database.ExecContext(ctx, `
+			INSERT INTO user_profiles (id, auth_user_id, username, active_skin_id, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?)
+		`, profileID, userID, "testuser", skinArg, now, now); err != nil {
 			log.Fatalf("insert demo profile: %v", err)
 		}
 		log.Println("created demo user: test@example.com / test123")
@@ -119,12 +122,13 @@ func main() {
 	albumIDs := make([]uuid.UUID, len(demoAlbums))
 	for i, a := range demoAlbums {
 		var id uuid.UUID
-		err := pool.QueryRow(ctx, `SELECT id FROM albums WHERE title = $1 LIMIT 1`, a.Title).Scan(&id)
-		if err == pgx.ErrNoRows {
-			if err := pool.QueryRow(ctx, `
-				INSERT INTO albums (title, artist, image_url, release_year)
-				VALUES ($1, $2, $3, $4) RETURNING id
-			`, a.Title, a.Artist, a.ImageURL, a.ReleaseYear).Scan(&id); err != nil {
+		err := database.QueryRowContext(ctx, `SELECT id FROM albums WHERE title = ? LIMIT 1`, a.Title).Scan(&id)
+		if err == sql.ErrNoRows {
+			id = uuid.New()
+			if _, err := database.ExecContext(ctx, `
+				INSERT INTO albums (id, title, artist, image_url, release_year, created_at)
+				VALUES (?, ?, ?, ?, ?, ?)
+			`, id, a.Title, a.Artist, a.ImageURL, a.ReleaseYear, now); err != nil {
 				log.Fatalf("insert album %s: %v", a.Title, err)
 			}
 		} else if err != nil {
@@ -132,23 +136,23 @@ func main() {
 		}
 		albumIDs[i] = id
 	}
-	log.Printf("seeded %d albums", len(albumIDs))
+	log.Printf("seeded %d albums (driver=%s)", len(albumIDs), database.Driver())
 
 	// 3. Tracks (18 tracks with explicit album mapping)
 	trackIDs := make([]uuid.UUID, 0, len(demoTracks))
 	for _, tr := range demoTracks {
-		var albumID *uuid.UUID
+		var albumArg any
 		if tr.AlbumIndex >= 0 && tr.AlbumIndex < len(albumIDs) {
-			id := albumIDs[tr.AlbumIndex]
-			albumID = &id
+			albumArg = albumIDs[tr.AlbumIndex]
 		}
 		var id uuid.UUID
-		err := pool.QueryRow(ctx, `SELECT id FROM tracks WHERE title = $1 AND artist = $2 LIMIT 1`, tr.Title, tr.Artist).Scan(&id)
-		if err == pgx.ErrNoRows {
-			if err := pool.QueryRow(ctx, `
-				INSERT INTO tracks (title, artist, album_id, duration, file_url, image_url, genre)
-				VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id
-			`, tr.Title, tr.Artist, albumID, tr.Duration, tr.FileURL, tr.ImageURL, tr.Genre).Scan(&id); err != nil {
+		err := database.QueryRowContext(ctx, `SELECT id FROM tracks WHERE title = ? AND artist = ? LIMIT 1`, tr.Title, tr.Artist).Scan(&id)
+		if err == sql.ErrNoRows {
+			id = uuid.New()
+			if _, err := database.ExecContext(ctx, `
+				INSERT INTO tracks (id, title, artist, album_id, duration, file_url, image_url, genre, created_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			`, id, tr.Title, tr.Artist, albumArg, tr.Duration, tr.FileURL, tr.ImageURL, tr.Genre, now); err != nil {
 				log.Fatalf("insert track %s: %v", tr.Title, err)
 			}
 		} else if err != nil {
@@ -160,12 +164,13 @@ func main() {
 
 	// 4. Demo playlist "My Favorite Songs" with first 5 tracks
 	var playlistID uuid.UUID
-	err = pool.QueryRow(ctx, `SELECT id FROM playlists WHERE owner_id = $1 AND name = $2 LIMIT 1`, profileID, "My Favorite Songs").Scan(&playlistID)
-	if err == pgx.ErrNoRows {
-		if err := pool.QueryRow(ctx, `
-			INSERT INTO playlists (name, description, image_url, owner_id, is_public)
-			VALUES ($1, $2, $3, $4, true) RETURNING id
-		`, "My Favorite Songs", "Демо-плейлист LobStars", "/media/cover-images/7.jpg", profileID).Scan(&playlistID); err != nil {
+	err = database.QueryRowContext(ctx, `SELECT id FROM playlists WHERE owner_id = ? AND name = ? LIMIT 1`, profileID, "My Favorite Songs").Scan(&playlistID)
+	if err == sql.ErrNoRows {
+		playlistID = uuid.New()
+		if _, err := database.ExecContext(ctx, `
+			INSERT INTO playlists (id, name, description, image_url, owner_id, is_public, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, true, ?, ?)
+		`, playlistID, "My Favorite Songs", "Демо-плейлист LobStars", "/media/cover-images/7.jpg", profileID, now, now); err != nil {
 			log.Fatalf("insert demo playlist: %v", err)
 		}
 	} else if err != nil {
@@ -173,11 +178,11 @@ func main() {
 	}
 
 	for i := 0; i < 5 && i < len(trackIDs); i++ {
-		_, _ = pool.Exec(ctx, `
-			INSERT INTO playlist_tracks (playlist_id, track_id, position)
-			VALUES ($1, $2, $3)
+		_, _ = database.ExecContext(ctx, `
+			INSERT INTO playlist_tracks (id, playlist_id, track_id, position, added_at)
+			VALUES (?, ?, ?, ?, ?)
 			ON CONFLICT (playlist_id, track_id) DO NOTHING
-		`, playlistID, trackIDs[i], i)
+		`, uuid.New(), playlistID, trackIDs[i], i, now)
 	}
 	log.Println("seeded demo playlist: My Favorite Songs (5 tracks)")
 }

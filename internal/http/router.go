@@ -2,6 +2,9 @@ package apphttp
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/albums"
@@ -55,7 +58,11 @@ func NewRouter(cfg *config.Config, jwtMgr *auth.JWTManager, h Handlers) http.Han
 	}))
 
 	r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
-		WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "my-lab-star-go"})
+		WriteJSON(w, http.StatusOK, map[string]string{
+			"status":  "ok",
+			"service": "my-lab-star-go",
+			"db":      cfg.DBDriver,
+		})
 	})
 
 	if h.Media != nil {
@@ -216,5 +223,37 @@ func NewRouter(cfg *config.Config, jwtMgr *auth.JWTManager, h Handlers) http.Han
 		}
 	})
 
+	// Optional built frontend SPA serving from WEB_DIST_DIR (single-binary mode)
+	if cfg.WebDistDir != "" {
+		if st, err := os.Stat(cfg.WebDistDir); err == nil && st.IsDir() {
+			r.NotFound(spaHandler(cfg.WebDistDir))
+		}
+	}
+
 	return r
+}
+
+func spaHandler(distDir string) http.HandlerFunc {
+	absDir, _ := filepath.Abs(distDir)
+	fs := http.FileServer(http.Dir(absDir))
+	indexPath := filepath.Join(absDir, "index.html")
+
+	return func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api" ||
+			strings.HasPrefix(r.URL.Path, "/media/") || r.URL.Path == "/health" {
+			WriteError(w, http.StatusNotFound, "not found")
+			return
+		}
+		clean := strings.TrimPrefix(filepath.Clean("/"+r.URL.Path), string(filepath.Separator))
+		candidate := filepath.Join(absDir, clean)
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			fs.ServeHTTP(w, r)
+			return
+		}
+		if _, err := os.Stat(indexPath); err == nil {
+			http.ServeFile(w, r, indexPath)
+			return
+		}
+		http.NotFound(w, r)
+	}
 }

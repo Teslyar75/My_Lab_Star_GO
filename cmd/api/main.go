@@ -34,16 +34,16 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	pool, err := db.Connect(ctx, cfg.DatabaseURL)
+	database, err := db.Connect(ctx, cfg)
 	if err != nil {
-		log.Fatalf("database connect: %v", err)
+		log.Fatalf("database connect (%s): %v", cfg.DBDriver, err)
 	}
-	defer pool.Close()
+	defer database.Close()
 
-	if err := db.Migrate(ctx, pool); err != nil {
-		log.Fatalf("database migrate: %v", err)
+	if err := db.Migrate(ctx, database); err != nil {
+		log.Fatalf("database migrate (%s): %v", cfg.DBDriver, err)
 	}
-	log.Println("database migrations applied successfully")
+	log.Printf("database ready (driver=%s)", database.Driver())
 
 	store, err := storage.NewLocalStorage(cfg.MediaDir, "/media")
 	if err != nil {
@@ -51,22 +51,22 @@ func main() {
 	}
 
 	jwtMgr := auth.NewJWTManager(cfg.JWTSecret, cfg.JWTAccessTTL, cfg.JWTRefreshTTL)
-	authSvc := auth.NewService(pool, jwtMgr, cfg)
+	authSvc := auth.NewService(database, jwtMgr, cfg)
 	oauthHandler := auth.NewOAuthHandler(authSvc, cfg)
-	recSvc := recommendations.NewService(pool)
+	recSvc := recommendations.NewService(database)
 
 	router := apphttp.NewRouter(cfg, jwtMgr, apphttp.Handlers{
 		Auth:            auth.NewHandler(authSvc, oauthHandler),
-		Users:           users.NewHandler(pool),
-		Tracks:          tracks.NewHandler(pool),
-		Albums:          albums.NewHandler(pool),
-		Playlists:       playlists.NewHandler(pool),
-		Library:         library.NewHandler(pool),
-		Player:          player.NewHandler(pool),
-		Search:          search.NewHandler(pool),
+		Users:           users.NewHandler(database),
+		Tracks:          tracks.NewHandler(database),
+		Albums:          albums.NewHandler(database),
+		Playlists:       playlists.NewHandler(database),
+		Library:         library.NewHandler(database),
+		Player:          player.NewHandler(database),
+		Search:          search.NewHandler(database),
 		Recommendations: recommendations.NewHandler(recSvc),
-		Skins:           skins.NewHandler(pool, store),
-		Jamendo:         jamendo.NewHandler(pool, store, cfg.JamendoClientID),
+		Skins:           skins.NewHandler(database, store),
+		Jamendo:         jamendo.NewHandler(database, store, cfg.JamendoClientID),
 		Media:           media.NewHandler(store),
 	})
 
@@ -77,7 +77,10 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("My_Lab_Star_GO API listening on :%s", cfg.Port)
+		log.Printf("My_Lab_Star_GO API listening on http://localhost:%s (db=%s)", cfg.Port, database.Driver())
+		if cfg.WebDistDir != "" {
+			log.Printf("serving SPA frontend from %s", cfg.WebDistDir)
+		}
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server error: %v", err)
 		}

@@ -12,7 +12,10 @@ type Config struct {
 	BaseURL            string
 	FrontendURL        string
 	CORSOrigins        []string
+	DBDriver           string
 	DatabaseURL        string
+	SQLitePath         string
+	WebDistDir         string
 	JWTSecret          string
 	JWTAccessTTL       time.Duration
 	JWTRefreshTTL      time.Duration
@@ -28,13 +31,26 @@ type Config struct {
 }
 
 func Load() *Config {
+	databaseURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	dbDriver := strings.ToLower(strings.TrimSpace(os.Getenv("DB_DRIVER")))
+	if dbDriver == "" {
+		if strings.HasPrefix(databaseURL, "postgres://") || strings.HasPrefix(databaseURL, "postgresql://") {
+			dbDriver = "postgres"
+		} else {
+			dbDriver = "sqlite"
+		}
+	}
+
 	cfg := &Config{
 		Port:               getEnv("PORT", "8080"),
 		Env:                getEnv("ENV", "development"),
 		BaseURL:            strings.TrimRight(getEnv("BASE_URL", "http://localhost:8080"), "/"),
 		FrontendURL:        strings.TrimRight(getEnv("FRONTEND_URL", "http://localhost:5173"), "/"),
 		CORSOrigins:        splitCSV(getEnv("CORS_ORIGINS", "http://localhost:5173,http://localhost:3000,http://localhost:8081")),
-		DatabaseURL:        getEnv("DATABASE_URL", "postgres://lobstars:lobstars@localhost:5432/lobstars?sslmode=disable"),
+		DBDriver:           dbDriver,
+		DatabaseURL:        databaseURL,
+		SQLitePath:         getEnv("SQLITE_PATH", "./data/my_lab_star.db"),
+		WebDistDir:         strings.TrimSpace(os.Getenv("WEB_DIST_DIR")),
 		JWTSecret:          getEnv("JWT_SECRET", "dev-secret-change-in-production"),
 		JWTAccessTTL:       parseDuration(getEnv("JWT_ACCESS_TTL", "30m"), 30*time.Minute),
 		JWTRefreshTTL:      parseDuration(getEnv("JWT_REFRESH_TTL", "168h"), 7*24*time.Hour),

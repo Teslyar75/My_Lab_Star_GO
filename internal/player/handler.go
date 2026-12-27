@@ -1,15 +1,16 @@
 package player
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/auth"
+	"github.com/Teslyar75/My_Lab_Star_GO/internal/db"
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/tracks"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type HistoryItem struct {
@@ -19,11 +20,11 @@ type HistoryItem struct {
 }
 
 type Handler struct {
-	pool *pgxpool.Pool
+	db *db.DB
 }
 
-func NewHandler(pool *pgxpool.Pool) *Handler {
-	return &Handler{pool: pool}
+func NewHandler(database *db.DB) *Handler {
+	return &Handler{db: database}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -50,27 +51,26 @@ func (h *Handler) RecordPlay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tx, err := h.pool.Begin(r.Context())
+	tx, err := h.db.BeginTx(r.Context())
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to record play")
 		return
 	}
-	defer tx.Rollback(r.Context())
+	defer tx.Rollback()
 
-	var id uuid.UUID
-	var playedAt time.Time
-	err = tx.QueryRow(r.Context(), `
-		INSERT INTO listening_history (user_id, track_id)
-		VALUES ($1, $2)
-		RETURNING id, played_at
-	`, u.ProfileID, req.TrackID).Scan(&id, &playedAt)
+	id := uuid.New()
+	playedAt := time.Now().UTC()
+	_, err = tx.ExecContext(r.Context(), `
+		INSERT INTO listening_history (id, user_id, track_id, played_at)
+		VALUES (?, ?, ?, ?)
+	`, id, u.ProfileID, req.TrackID, playedAt)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid track_id")
 		return
 	}
 
-	_, _ = tx.Exec(r.Context(), `UPDATE tracks SET play_count = play_count + 1 WHERE id = $1`, req.TrackID)
-	if err := tx.Commit(r.Context()); err != nil {
+	_, _ = tx.ExecContext(r.Context(), `UPDATE tracks SET play_count = play_count + 1 WHERE id = ?`, req.TrackID)
+	if err := tx.Commit(); err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to commit play")
 		return
 	}
@@ -93,14 +93,14 @@ func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
 		limit = v
 	}
 
-	rows, err := h.pool.Query(r.Context(), `
+	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT lh.id, lh.played_at,
 		       t.id, t.title, t.artist, t.album_id, t.duration, t.file_url, t.image_url, t.genre, t.play_count, t.jamendo_id, t.created_at
 		FROM listening_history lh
 		JOIN tracks t ON t.id = lh.track_id
-		WHERE lh.user_id = $1
+		WHERE lh.user_id = ?
 		ORDER BY lh.played_at DESC
-		LIMIT $2
+		LIMIT ?
 	`, u.ProfileID, limit)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to load listening history")
@@ -111,14 +111,24 @@ func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
 	out := make([]HistoryItem, 0)
 	for rows.Next() {
 		var item HistoryItem
+		var albumID uuid.NullUUID
+		var jamendoID sql.NullString
 		if err := rows.Scan(
 			&item.ID, &item.PlayedAt,
-			&item.Track.ID, &item.Track.Title, &item.Track.Artist, &item.Track.AlbumID,
+			&item.Track.ID, &item.Track.Title, &item.Track.Artist, &albumID,
 			&item.Track.Duration, &item.Track.FileURL, &item.Track.ImageURL, &item.Track.Genre,
-			&item.Track.PlayCount, &item.Track.JamendoID, &item.Track.CreatedAt,
+			&item.Track.PlayCount, &jamendoID, &item.Track.CreatedAt,
 		); err != nil {
 			writeErr(w, http.StatusInternalServerError, "failed to scan history")
 			return
+		}
+		if albumID.Valid {
+			id := albumID.UUID
+			item.Track.AlbumID = &id
+		}
+		if jamendoID.Valid {
+			s := jamendoID.String
+			item.Track.JamendoID = &s
 		}
 		out = append(out, item)
 	}

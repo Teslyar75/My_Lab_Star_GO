@@ -2,7 +2,12 @@ package migrations
 
 import "embed"
 
-// FS embeds all SQL migrations so the API binary can apply them automatically on startup.
+// PostgresFS embeds PostgreSQL SQL migrations.
 //
-//go:embed *.sql
-var FS embed.FS
+//go:embed postgres/*.sql
+var PostgresFS embed.FS
+
+// SQLiteFS embeds SQLite SQL migrations.
+//
+//go:embed sqlite/*.sql
+var SQLiteFS embed.FS

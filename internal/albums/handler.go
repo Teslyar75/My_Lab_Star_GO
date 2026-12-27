@@ -1,17 +1,17 @@
 package albums
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/Teslyar75/My_Lab_Star_GO/internal/db"
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/tracks"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Album struct {
@@ -25,11 +25,11 @@ type Album struct {
 }
 
 type Handler struct {
-	pool *pgxpool.Pool
+	db *db.DB
 }
 
-func NewHandler(pool *pgxpool.Pool) *Handler {
-	return &Handler{pool: pool}
+func NewHandler(database *db.DB) *Handler {
+	return &Handler{db: database}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -43,7 +43,7 @@ func writeErr(w http.ResponseWriter, status int, msg string) {
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.pool.Query(r.Context(), `
+	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT id, title, artist, image_url, release_year, created_at
 		FROM albums
 		ORDER BY created_at DESC
@@ -73,12 +73,12 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var a Album
-	err = h.pool.QueryRow(r.Context(), `
+	err = h.db.QueryRowContext(r.Context(), `
 		SELECT id, title, artist, image_url, release_year, created_at
-		FROM albums WHERE id = $1
+		FROM albums WHERE id = ?
 	`, id).Scan(&a.ID, &a.Title, &a.Artist, &a.ImageURL, &a.ReleaseYear, &a.CreatedAt)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
 			writeErr(w, http.StatusNotFound, "album not found")
 			return
 		}
@@ -86,9 +86,9 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, err := h.pool.Query(r.Context(), `
+	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT id, title, artist, album_id, duration, file_url, image_url, genre, play_count, jamendo_id, created_at
-		FROM tracks WHERE album_id = $1
+		FROM tracks WHERE album_id = ?
 		ORDER BY created_at ASC
 	`, id)
 	if err != nil {
@@ -99,8 +99,8 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 
 	a.Tracks = make([]tracks.Track, 0)
 	for rows.Next() {
-		var t tracks.Track
-		if err := rows.Scan(&t.ID, &t.Title, &t.Artist, &t.AlbumID, &t.Duration, &t.FileURL, &t.ImageURL, &t.Genre, &t.PlayCount, &t.JamendoID, &t.CreatedAt); err != nil {
+		t, err := tracks.ScanTrack(rows)
+		if err != nil {
 			writeErr(w, http.StatusInternalServerError, "failed to scan album track")
 			return
 		}
@@ -128,19 +128,24 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		req.ReleaseYear = time.Now().Year()
 	}
 
-	var a Album
-	err := h.pool.QueryRow(r.Context(), `
-		INSERT INTO albums (title, artist, image_url, release_year)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id, title, artist, image_url, release_year, created_at
-	`, strings.TrimSpace(req.Title), strings.TrimSpace(req.Artist), strings.TrimSpace(req.ImageURL), req.ReleaseYear).Scan(
-		&a.ID, &a.Title, &a.Artist, &a.ImageURL, &a.ReleaseYear, &a.CreatedAt,
-	)
+	id := uuid.New()
+	now := time.Now().UTC()
+	_, err := h.db.ExecContext(r.Context(), `
+		INSERT INTO albums (id, title, artist, image_url, release_year, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`, id, strings.TrimSpace(req.Title), strings.TrimSpace(req.Artist), strings.TrimSpace(req.ImageURL), req.ReleaseYear, now)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to create album")
 		return
 	}
-	writeJSON(w, http.StatusCreated, a)
+	writeJSON(w, http.StatusCreated, Album{
+		ID:          id,
+		Title:       strings.TrimSpace(req.Title),
+		Artist:      strings.TrimSpace(req.Artist),
+		ImageURL:    strings.TrimSpace(req.ImageURL),
+		ReleaseYear: req.ReleaseYear,
+		CreatedAt:   now,
+	})
 }
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
@@ -160,24 +165,27 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var a Album
-	err = h.pool.QueryRow(r.Context(), `
+	res, err := h.db.ExecContext(r.Context(), `
 		UPDATE albums
-		SET title = COALESCE($2, title),
-		    artist = COALESCE($3, artist),
-		    image_url = COALESCE($4, image_url),
-		    release_year = COALESCE($5, release_year)
-		WHERE id = $1
-		RETURNING id, title, artist, image_url, release_year, created_at
-	`, id, req.Title, req.Artist, req.ImageURL, req.ReleaseYear).Scan(
-		&a.ID, &a.Title, &a.Artist, &a.ImageURL, &a.ReleaseYear, &a.CreatedAt,
-	)
+		SET title = COALESCE(?, title),
+		    artist = COALESCE(?, artist),
+		    image_url = COALESCE(?, image_url),
+		    release_year = COALESCE(?, release_year)
+		WHERE id = ?
+	`, req.Title, req.Artist, req.ImageURL, req.ReleaseYear, id)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeErr(w, http.StatusNotFound, "album not found")
-			return
-		}
 		writeErr(w, http.StatusInternalServerError, "failed to update album")
+		return
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		writeErr(w, http.StatusNotFound, "album not found")
+		return
+	}
+	var a Album
+	if err := h.db.QueryRowContext(r.Context(), `
+		SELECT id, title, artist, image_url, release_year, created_at FROM albums WHERE id = ?
+	`, id).Scan(&a.ID, &a.Title, &a.Artist, &a.ImageURL, &a.ReleaseYear, &a.CreatedAt); err != nil {
+		writeErr(w, http.StatusInternalServerError, "failed to reload album")
 		return
 	}
 	writeJSON(w, http.StatusOK, a)
@@ -189,12 +197,12 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid album id")
 		return
 	}
-	tag, err := h.pool.Exec(r.Context(), `DELETE FROM albums WHERE id = $1`, id)
+	res, err := h.db.ExecContext(r.Context(), `DELETE FROM albums WHERE id = ?`, id)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to delete album")
 		return
 	}
-	if tag.RowsAffected() == 0 {
+	if n, _ := res.RowsAffected(); n == 0 {
 		writeErr(w, http.StatusNotFound, "album not found")
 		return
 	}

@@ -13,10 +13,10 @@ import (
 	"time"
 
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/auth"
+	"github.com/Teslyar75/My_Lab_Star_GO/internal/db"
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/storage"
 	"github.com/Teslyar75/My_Lab_Star_GO/internal/tracks"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const jamendoAPIBase = "https://api.jamendo.com/v3.0/tracks/"
@@ -33,15 +33,15 @@ type JamendoTrack struct {
 }
 
 type Handler struct {
-	pool     *pgxpool.Pool
+	db       *db.DB
 	store    storage.Storage
 	clientID string
 	http     *http.Client
 }
 
-func NewHandler(pool *pgxpool.Pool, store storage.Storage, clientID string) *Handler {
+func NewHandler(database *db.DB, store storage.Storage, clientID string) *Handler {
 	return &Handler{
-		pool:     pool,
+		db:       database,
 		store:    store,
 		clientID: strings.TrimSpace(clientID),
 		http:     &http.Client{Timeout: 12 * time.Second},
@@ -175,27 +175,47 @@ func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	var jid *string
-	if strings.TrimSpace(req.JamendoID) != "" {
-		s := strings.TrimSpace(req.JamendoID)
-		jid = &s
+	var jid any
+	var jidPtr *string
+	if trimmed := strings.TrimSpace(req.JamendoID); trimmed != "" {
+		jid = trimmed
+		jidPtr = &trimmed
 	}
 
-	var t tracks.Track
-	err := h.pool.QueryRow(r.Context(), `
-		INSERT INTO tracks (title, artist, duration, file_url, image_url, genre, jamendo_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (jamendo_id) WHERE jamendo_id IS NOT NULL DO UPDATE
+	id := uuid.New()
+	now := time.Now().UTC()
+	_, err := h.db.ExecContext(r.Context(), `
+		INSERT INTO tracks (id, title, artist, duration, file_url, image_url, genre, jamendo_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (jamendo_id) DO UPDATE
 		SET title = EXCLUDED.title
-		RETURNING id, title, artist, album_id, duration, file_url, image_url, genre, play_count, jamendo_id, created_at
-	`, strings.TrimSpace(req.Title), strings.TrimSpace(req.Artist), req.Duration, strings.TrimSpace(req.AudioURL), localImage, strings.TrimSpace(req.Genre), jid).Scan(
-		&t.ID, &t.Title, &t.Artist, &t.AlbumID, &t.Duration, &t.FileURL, &t.ImageURL, &t.Genre, &t.PlayCount, &t.JamendoID, &t.CreatedAt,
-	)
+	`, id, strings.TrimSpace(req.Title), strings.TrimSpace(req.Artist), req.Duration, strings.TrimSpace(req.AudioURL), localImage, strings.TrimSpace(req.Genre), jid, now)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to import jamendo track")
 		return
 	}
-	writeJSON(w, http.StatusCreated, t)
+
+	if jidPtr != nil {
+		if t, err := tracks.ScanTrack(h.db.QueryRowContext(r.Context(), `
+			SELECT id, title, artist, album_id, duration, file_url, image_url, genre, play_count, jamendo_id, created_at
+			FROM tracks WHERE jamendo_id = ?
+		`, *jidPtr)); err == nil {
+			writeJSON(w, http.StatusCreated, t)
+			return
+		}
+	}
+
+	writeJSON(w, http.StatusCreated, tracks.Track{
+		ID:        id,
+		Title:     strings.TrimSpace(req.Title),
+		Artist:    strings.TrimSpace(req.Artist),
+		Duration:  req.Duration,
+		FileURL:   strings.TrimSpace(req.AudioURL),
+		ImageURL:  localImage,
+		Genre:     strings.TrimSpace(req.Genre),
+		JamendoID: jidPtr,
+		CreatedAt: now,
+	})
 }
 
 func (h *Handler) Discover(w http.ResponseWriter, r *http.Request) {
@@ -210,8 +230,8 @@ func (h *Handler) Discover(w http.ResponseWriter, r *http.Request) {
 		id := u.ProfileID
 		profileID = &id
 		if skinName == "" {
-			_ = h.pool.QueryRow(r.Context(), `
-				SELECT s.name FROM user_profiles up JOIN skins s ON s.id = up.active_skin_id WHERE up.id = $1
+			_ = h.db.QueryRowContext(r.Context(), `
+				SELECT s.name FROM user_profiles up JOIN skins s ON s.id = up.active_skin_id WHERE up.id = ?
 			`, u.ProfileID).Scan(&skinName)
 		}
 	}
@@ -223,9 +243,9 @@ func (h *Handler) Discover(w http.ResponseWriter, r *http.Request) {
 
 	shown := make(map[string]struct{})
 	if profileID != nil {
-		if rows, err := h.pool.Query(r.Context(), `
+		if rows, err := h.db.QueryContext(r.Context(), `
 			SELECT jamendo_track_id FROM jamendo_shown
-			WHERE user_id = $1
+			WHERE user_id = ?
 			ORDER BY shown_at DESC
 			LIMIT 200
 		`, *profileID); err == nil {
@@ -283,10 +303,11 @@ func (h *Handler) Discover(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if profileID != nil && len(selected) > 0 {
+		now := time.Now().UTC()
 		for _, tr := range selected {
-			_, _ = h.pool.Exec(r.Context(), `
-				INSERT INTO jamendo_shown (user_id, jamendo_track_id) VALUES ($1, $2)
-			`, *profileID, tr.ID)
+			_, _ = h.db.ExecContext(r.Context(), `
+				INSERT INTO jamendo_shown (id, user_id, jamendo_track_id, shown_at) VALUES (?, ?, ?, ?)
+			`, uuid.New(), *profileID, tr.ID, now)
 		}
 	}
 

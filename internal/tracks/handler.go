@@ -1,6 +1,7 @@
 package tracks
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -8,10 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Teslyar75/My_Lab_Star_GO/internal/db"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Track struct {
@@ -29,11 +29,11 @@ type Track struct {
 }
 
 type Handler struct {
-	pool *pgxpool.Pool
+	db *db.DB
 }
 
-func NewHandler(pool *pgxpool.Pool) *Handler {
-	return &Handler{pool: pool}
+func NewHandler(database *db.DB) *Handler {
+	return &Handler{db: database}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -46,18 +46,36 @@ func writeErr(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
-func scanTrack(row pgx.Row) (Track, error) {
-	var t Track
-	err := row.Scan(&t.ID, &t.Title, &t.Artist, &t.AlbumID, &t.Duration, &t.FileURL, &t.ImageURL, &t.Genre, &t.PlayCount, &t.JamendoID, &t.CreatedAt)
-	return t, err
+type scanner interface {
+	Scan(dest ...any) error
 }
 
-func scanTracks(rows pgx.Rows) ([]Track, error) {
+// ScanTrack scans a standard Track column projection into a Track struct across SQLite & Postgres.
+func ScanTrack(s scanner) (Track, error) {
+	var t Track
+	var albumID uuid.NullUUID
+	var jamendoID sql.NullString
+	err := s.Scan(&t.ID, &t.Title, &t.Artist, &albumID, &t.Duration, &t.FileURL, &t.ImageURL, &t.Genre, &t.PlayCount, &jamendoID, &t.CreatedAt)
+	if err != nil {
+		return t, err
+	}
+	if albumID.Valid {
+		id := albumID.UUID
+		t.AlbumID = &id
+	}
+	if jamendoID.Valid {
+		s := jamendoID.String
+		t.JamendoID = &s
+	}
+	return t, nil
+}
+
+func scanTracks(rows *sql.Rows) ([]Track, error) {
 	defer rows.Close()
 	out := make([]Track, 0)
 	for rows.Next() {
-		var t Track
-		if err := rows.Scan(&t.ID, &t.Title, &t.Artist, &t.AlbumID, &t.Duration, &t.FileURL, &t.ImageURL, &t.Genre, &t.PlayCount, &t.JamendoID, &t.CreatedAt); err != nil {
+		t, err := ScanTrack(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -85,23 +103,23 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	genre := strings.TrimSpace(r.URL.Query().Get("genre"))
 
 	var (
-		rows pgx.Rows
+		rows *sql.Rows
 		err  error
 	)
 	if genre != "" {
-		rows, err = h.pool.Query(r.Context(), `
+		rows, err = h.db.QueryContext(r.Context(), `
 			SELECT id, title, artist, album_id, duration, file_url, image_url, genre, play_count, jamendo_id, created_at
 			FROM tracks
-			WHERE LOWER(genre) = LOWER($1)
+			WHERE LOWER(genre) = LOWER(?)
 			ORDER BY created_at DESC
-			LIMIT $2 OFFSET $3
+			LIMIT ? OFFSET ?
 		`, genre, limit, offset)
 	} else {
-		rows, err = h.pool.Query(r.Context(), `
+		rows, err = h.db.QueryContext(r.Context(), `
 			SELECT id, title, artist, album_id, duration, file_url, image_url, genre, play_count, jamendo_id, created_at
 			FROM tracks
 			ORDER BY created_at DESC
-			LIMIT $1 OFFSET $2
+			LIMIT ? OFFSET ?
 		`, limit, offset)
 	}
 	if err != nil {
@@ -117,7 +135,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Featured(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.pool.Query(r.Context(), `
+	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT id, title, artist, album_id, duration, file_url, image_url, genre, play_count, jamendo_id, created_at
 		FROM tracks
 		ORDER BY RANDOM()
@@ -136,7 +154,7 @@ func (h *Handler) Featured(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) MadeForYou(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.pool.Query(r.Context(), `
+	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT id, title, artist, album_id, duration, file_url, image_url, genre, play_count, jamendo_id, created_at
 		FROM tracks
 		ORDER BY RANDOM()
@@ -155,7 +173,7 @@ func (h *Handler) MadeForYou(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Trending(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.pool.Query(r.Context(), `
+	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT id, title, artist, album_id, duration, file_url, image_url, genre, play_count, jamendo_id, created_at
 		FROM tracks
 		ORDER BY play_count DESC, created_at DESC
@@ -174,7 +192,7 @@ func (h *Handler) Trending(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) BrowseByGenre(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.pool.Query(r.Context(), `
+	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT COALESCE(NULLIF(TRIM(genre), ''), 'Other') AS g, COUNT(*)
 		FROM tracks
 		GROUP BY g
@@ -208,12 +226,12 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid track id")
 		return
 	}
-	t, err := scanTrack(h.pool.QueryRow(r.Context(), `
+	t, err := ScanTrack(h.db.QueryRowContext(r.Context(), `
 		SELECT id, title, artist, album_id, duration, file_url, image_url, genre, play_count, jamendo_id, created_at
-		FROM tracks WHERE id = $1
+		FROM tracks WHERE id = ?
 	`, id))
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
 			writeErr(w, http.StatusNotFound, "track not found")
 			return
 		}
@@ -242,16 +260,31 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	t, err := scanTrack(h.pool.QueryRow(r.Context(), `
-		INSERT INTO tracks (title, artist, album_id, duration, file_url, image_url, genre)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		RETURNING id, title, artist, album_id, duration, file_url, image_url, genre, play_count, jamendo_id, created_at
-	`, strings.TrimSpace(req.Title), strings.TrimSpace(req.Artist), req.AlbumID, req.Duration, strings.TrimSpace(req.FileURL), strings.TrimSpace(req.ImageURL), strings.TrimSpace(req.Genre)))
+	id := uuid.New()
+	now := time.Now().UTC()
+	var albumArg any
+	if req.AlbumID != nil {
+		albumArg = *req.AlbumID
+	}
+	_, err := h.db.ExecContext(r.Context(), `
+		INSERT INTO tracks (id, title, artist, album_id, duration, file_url, image_url, genre, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, id, strings.TrimSpace(req.Title), strings.TrimSpace(req.Artist), albumArg, req.Duration, strings.TrimSpace(req.FileURL), strings.TrimSpace(req.ImageURL), strings.TrimSpace(req.Genre), now)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to create track")
 		return
 	}
-	writeJSON(w, http.StatusCreated, t)
+	writeJSON(w, http.StatusCreated, Track{
+		ID:        id,
+		Title:     strings.TrimSpace(req.Title),
+		Artist:    strings.TrimSpace(req.Artist),
+		AlbumID:   req.AlbumID,
+		Duration:  req.Duration,
+		FileURL:   strings.TrimSpace(req.FileURL),
+		ImageURL:  strings.TrimSpace(req.ImageURL),
+		Genre:     strings.TrimSpace(req.Genre),
+		CreatedAt: now,
+	})
 }
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
@@ -274,24 +307,35 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	t, err := scanTrack(h.pool.QueryRow(r.Context(), `
+	var albumArg any
+	if req.AlbumID != nil {
+		albumArg = *req.AlbumID
+	}
+	res, err := h.db.ExecContext(r.Context(), `
 		UPDATE tracks
-		SET title = COALESCE($2, title),
-		    artist = COALESCE($3, artist),
-		    album_id = COALESCE($4, album_id),
-		    duration = COALESCE($5, duration),
-		    file_url = COALESCE($6, file_url),
-		    image_url = COALESCE($7, image_url),
-		    genre = COALESCE($8, genre)
-		WHERE id = $1
-		RETURNING id, title, artist, album_id, duration, file_url, image_url, genre, play_count, jamendo_id, created_at
-	`, id, req.Title, req.Artist, req.AlbumID, req.Duration, req.FileURL, req.ImageURL, req.Genre))
+		SET title = COALESCE(?, title),
+		    artist = COALESCE(?, artist),
+		    album_id = COALESCE(?, album_id),
+		    duration = COALESCE(?, duration),
+		    file_url = COALESCE(?, file_url),
+		    image_url = COALESCE(?, image_url),
+		    genre = COALESCE(?, genre)
+		WHERE id = ?
+	`, req.Title, req.Artist, albumArg, req.Duration, req.FileURL, req.ImageURL, req.Genre, id)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeErr(w, http.StatusNotFound, "track not found")
-			return
-		}
 		writeErr(w, http.StatusInternalServerError, "failed to update track")
+		return
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		writeErr(w, http.StatusNotFound, "track not found")
+		return
+	}
+	t, err := ScanTrack(h.db.QueryRowContext(r.Context(), `
+		SELECT id, title, artist, album_id, duration, file_url, image_url, genre, play_count, jamendo_id, created_at
+		FROM tracks WHERE id = ?
+	`, id))
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "failed to reload track")
 		return
 	}
 	writeJSON(w, http.StatusOK, t)
@@ -303,12 +347,12 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid track id")
 		return
 	}
-	tag, err := h.pool.Exec(r.Context(), `DELETE FROM tracks WHERE id = $1`, id)
+	res, err := h.db.ExecContext(r.Context(), `DELETE FROM tracks WHERE id = ?`, id)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to delete track")
 		return
 	}
-	if tag.RowsAffected() == 0 {
+	if n, _ := res.RowsAffected(); n == 0 {
 		writeErr(w, http.StatusNotFound, "track not found")
 		return
 	}
