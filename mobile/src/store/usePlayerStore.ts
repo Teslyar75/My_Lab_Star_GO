@@ -1,5 +1,6 @@
 import {
   createAudioPlayer,
+  requestNotificationPermissionsAsync,
   setAudioModeAsync,
   type AudioPlayer,
   type AudioStatus,
@@ -9,6 +10,7 @@ import { getAccessTokenSync, getServerOrigin } from "../api/client";
 import { playerApi } from "../api/endpoints";
 import type { JamendoTrack, Track } from "../types/api";
 import { resolveMediaUrl } from "../utils/format";
+import type { AudioMetadata } from "expo-audio";
 
 export type RepeatMode = "off" | "all" | "one";
 
@@ -47,12 +49,45 @@ async function ensureAudioMode() {
     await setAudioModeAsync({
       shouldPlayInBackground: true,
       playsInSilentMode: true,
-      interruptionMode: "duckOthers",
+      // Required by expo-audio for lock-screen / notification media controls,
+      // which on Android keep playback alive in the background (foreground service).
+      interruptionMode: "doNotMix",
       shouldRouteThroughEarpiece: false,
     });
     audioModeConfigured = true;
+    try {
+      // Android 13+: the media notification needs POST_NOTIFICATIONS.
+      await requestNotificationPermissionsAsync();
+    } catch {
+      // ignore
+    }
   } catch {
     // ignore on unsupported environments
+  }
+}
+
+function lockScreenMetadata(track: Track): AudioMetadata {
+  const artwork = resolveMediaUrl(track.image_url, getServerOrigin());
+  return {
+    title: track.title,
+    artist: track.artist,
+    albumTitle: track.genre || "LobStars",
+    artworkUrl: artwork || undefined,
+  };
+}
+
+const LOCK_SCREEN_OPTIONS = {
+  showSeekForward: true,
+  showSeekBackward: true,
+  seekForwardIntervalSeconds: 10,
+  seekBackwardIntervalSeconds: 10,
+};
+
+function activateLockScreen(player: AudioPlayer, track: Track) {
+  try {
+    player.setActiveForLockScreen(true, lockScreenMetadata(track), LOCK_SCREEN_OPTIONS);
+  } catch {
+    // Lock-screen controls are unavailable in Expo Go on some platforms / web.
   }
 }
 
@@ -63,6 +98,11 @@ function releasePlayer(player: AudioPlayer | null, subscription: { remove: () =>
     // ignore
   }
   if (!player) return;
+  try {
+    player.clearLockScreenControls();
+  } catch {
+    // ignore
+  }
   try {
     player.pause();
   } catch {
@@ -164,6 +204,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
       activePlayer = player;
       activeSubscription = subscription;
+      activateLockScreen(player, track);
       player.play();
       set({ isPlaying: true, isLoading: false });
 
@@ -217,6 +258,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         return;
       }
       try {
+        activateLockScreen(activePlayer, currentTrack);
         if (activePlayer.playing) {
           activePlayer.pause();
           set({ isPlaying: false });

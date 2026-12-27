@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MiniPlayer } from "../../src/components/MiniPlayer";
+import { useAuthStore } from "../../src/store/useAuthStore";
 import { useSkinStore } from "../../src/store/useSkinStore";
 import { COLORS, getSkinAccent } from "../../src/utils/theme";
 
@@ -14,12 +15,14 @@ const TAB_META: Record<string, { label: string; icon: IconName; activeIcon: Icon
   search: { label: "Поиск", icon: "search-outline", activeIcon: "search" },
   library: { label: "Библиотека", icon: "library-outline", activeIcon: "library" },
   skins: { label: "Скины", icon: "color-palette-outline", activeIcon: "color-palette" },
+  admin: { label: "Админка", icon: "shield-checkmark-outline", activeIcon: "shield-checkmark" },
 };
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const activeSkin = useSkinStore((s) => s.activeSkin);
   const accent = getSkinAccent(activeSkin);
+  const isAdmin = useAuthStore((s) => Boolean(s.user?.is_admin));
 
   return (
     <Tabs
@@ -39,6 +42,8 @@ export default function TabsLayout() {
             {state.routes.map((route, idx) => {
               const meta = TAB_META[route.name];
               if (!meta) return null;
+              // The admin tab is only shown to administrators.
+              if (route.name === "admin" && !isAdmin) return null;
               const isFocused = state.index === idx;
               return (
                 <Pressable
@@ -79,6 +84,10 @@ export default function TabsLayout() {
       <Tabs.Screen name="search" options={{ title: "Поиск" }} />
       <Tabs.Screen name="library" options={{ title: "Библиотека" }} />
       <Tabs.Screen name="skins" options={{ title: "Скины" }} />
+      <Tabs.Screen
+        name="admin"
+        options={{ title: "Админка", href: isAdmin ? undefined : null }}
+      />
     </Tabs>
   );
 }

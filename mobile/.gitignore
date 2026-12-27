@@ -16,3 +16,5 @@ yarn-error.*
 .env
 .env.local
 .DS_Store
+android/
+ios/

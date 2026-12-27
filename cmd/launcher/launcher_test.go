@@ -366,3 +366,56 @@ func TestMobileQREndpoint(t *testing.T) {
 		t.Fatalf("GET /api/mobile/qr after stop = %d, want 404", rec.Code)
 	}
 }
+
+func TestExpoPublicAPIURL(t *testing.T) {
+	dir := t.TempDir()
+	logs := NewLogStore(50)
+	mgr := NewManager(dir, dir, dir, logs)
+	t.Setenv("EXPO_PUBLIC_API_URL", "")
+	os.Unsetenv("EXPO_PUBLIC_API_URL")
+
+	lan := detectLANIP()
+	got, _ := mgr.expoPublicAPIURL()
+	if lan != "" && lan != "127.0.0.1" {
+		want := "http://" + net.JoinHostPort(lan, "8080")
+		if got != want {
+			t.Fatalf("auto LAN url = %q, want %q", got, want)
+		}
+	}
+
+	// Placeholder copied from .env.example is ignored.
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("EXPO_PUBLIC_API_URL=http://192.168.1.100:8080\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got2, _ := mgr.expoPublicAPIURL(); got2 != got {
+		t.Fatalf("placeholder .env changed url to %q, want %q", got2, got)
+	}
+
+	// Explicit mobile/.env value wins.
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("# comment\nEXPO_PUBLIC_API_URL=\"http://10.0.0.5:9090\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got3, _ := mgr.expoPublicAPIURL(); got3 != "http://10.0.0.5:9090" {
+		t.Fatalf("explicit .env url = %q, want http://10.0.0.5:9090", got3)
+	}
+
+	env := setEnvVar([]string{"PATH=/bin", "expo_public_api_url=http://old", "A=B"}, "EXPO_PUBLIC_API_URL", "http://new:8080")
+	count := 0
+	for _, kv := range env {
+		if strings.EqualFold(strings.SplitN(kv, "=", 2)[0], "EXPO_PUBLIC_API_URL") {
+			count++
+			if kv != "EXPO_PUBLIC_API_URL=http://new:8080" {
+				t.Fatalf("unexpected env entry %q", kv)
+			}
+		}
+	}
+	if count != 1 {
+		t.Fatalf("EXPO_PUBLIC_API_URL entries = %d, want 1 (%v)", count, env)
+	}
+}
+
+func TestDefaultAdminEmailsIncludesOwner(t *testing.T) {
+	if !strings.Contains(defaultAdminEmails, "teslyar2008@gmail.com") {
+		t.Fatalf("defaultAdminEmails = %q, want owner email", defaultAdminEmails)
+	}
+}

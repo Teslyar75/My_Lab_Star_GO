@@ -24,6 +24,10 @@ const (
 	StateError    = "error"
 )
 
+// defaultAdminEmails is used when ADMIN_EMAILS is not configured in .env,
+// so the owner's account is always an administrator.
+const defaultAdminEmails = "teslyar2008@gmail.com,admin@example.com,test@example.com"
+
 const (
 	WebModeDist = "dist"
 	WebModeDev  = "dev"
@@ -337,7 +341,7 @@ func (m *Manager) EnsureServer() error {
 		envMap["MEDIA_DIR"] = "./media"
 	}
 	if envMap["ADMIN_EMAILS"] == "" {
-		envMap["ADMIN_EMAILS"] = "admin@example.com,test@example.com"
+		envMap["ADMIN_EMAILS"] = defaultAdminEmails
 	}
 
 	if dbMode == "sqlite" {
@@ -774,6 +778,10 @@ func (m *Manager) startMobileAsync() {
 	m.setAppMessage("mobile", gen, "Запускается Expo...")
 	cmd := shellCommand("npx expo start --host lan")
 	cmd.Dir = m.mobileDir
+	if apiURL, source := m.expoPublicAPIURL(); apiURL != "" {
+		cmd.Env = setEnvVar(os.Environ(), "EXPO_PUBLIC_API_URL", apiURL)
+		m.logs.Append("mobile", fmt.Sprintf("Адрес сервера для мобильного приложения (EXPO_PUBLIC_API_URL=%s, %s)", apiURL, source))
+	}
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -1093,4 +1101,73 @@ func mapToEnvSlice(m map[string]string) []string {
 		out = append(out, k+"="+v)
 	}
 	return out
+}
+
+// readEnvFile parses KEY=VALUE lines of a .env file (without merging os.Environ).
+func readEnvFile(envFile string) map[string]string {
+	m := make(map[string]string)
+	data, err := os.ReadFile(envFile)
+	if err != nil {
+		return m
+	}
+	for _, rawLine := range strings.Split(string(data), "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		k = strings.TrimSpace(k)
+		v = strings.TrimSpace(v)
+		v = strings.Trim(v, "'\"")
+		if k != "" {
+			m[k] = v
+		}
+	}
+	return m
+}
+
+// exampleEnvAPIURL is the placeholder shipped in mobile/.env.example. When
+// run-mobile.bat copies .env.example to .env, that placeholder must not pin the
+// app to a non-existent server, so it is treated as "not set".
+const exampleEnvAPIURL = "http://192.168.1.100:8080"
+
+// expoPublicAPIURL returns the backend URL that Expo should inline into the
+// mobile bundle as EXPO_PUBLIC_API_URL, plus a short human description of where
+// it came from. An explicit value in mobile/.env (or in the launcher's own
+// environment) wins; otherwise the LAN IP of this computer is used.
+func (m *Manager) expoPublicAPIURL() (string, string) {
+	if v := strings.TrimSpace(readEnvFile(filepath.Join(m.mobileDir, ".env"))["EXPO_PUBLIC_API_URL"]); v != "" && v != exampleEnvAPIURL {
+		return v, "из mobile/.env"
+	}
+	if v := strings.TrimSpace(os.Getenv("EXPO_PUBLIC_API_URL")); v != "" {
+		return v, "из переменной окружения"
+	}
+	lanIP := detectLANIP()
+	if lanIP == "" || lanIP == "127.0.0.1" {
+		return "", ""
+	}
+	m.mu.Lock()
+	port := m.serverPort
+	m.mu.Unlock()
+	if port == "" {
+		port = "8080"
+	}
+	return "http://" + net.JoinHostPort(lanIP, port), "автоматически по IP в локальной сети"
+}
+
+// setEnvVar returns env with key set to value (replacing any existing entry).
+func setEnvVar(env []string, key, value string) []string {
+	out := make([]string, 0, len(env)+1)
+	for _, kv := range env {
+		k, _, ok := strings.Cut(kv, "=")
+		// Windows environment variable names are case-insensitive.
+		if ok && strings.EqualFold(k, key) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out, key+"="+value)
 }

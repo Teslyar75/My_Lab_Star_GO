@@ -270,3 +270,72 @@ export const jamendoApi = {
     return data;
   },
 };
+
+export interface TrackPayload {
+  title: string;
+  artist: string;
+  album_id?: string | null;
+  duration: number;
+  file_url: string;
+  image_url: string;
+  genre: string;
+}
+
+export interface AlbumPayload {
+  title: string;
+  artist: string;
+  image_url: string;
+  release_year: number;
+}
+
+export interface UploadResponse {
+  url: string;
+  path: string;
+}
+
+export const adminApi = {
+  createTrack: async (payload: TrackPayload) => {
+    const { data } = await apiClient.post<Track>("/songs", payload);
+    return data;
+  },
+  updateTrack: async (id: string, payload: TrackPayload) => {
+    const { data } = await apiClient.put<Track>(`/songs/${id}`, payload);
+    return data;
+  },
+  deleteTrack: async (id: string) => {
+    await apiClient.delete(`/songs/${id}`);
+  },
+  createAlbum: async (payload: AlbumPayload) => {
+    const { data } = await apiClient.post<Album>("/albums", payload);
+    return data;
+  },
+  updateAlbum: async (id: string, payload: AlbumPayload) => {
+    const { data } = await apiClient.put<Album>(`/albums/${id}`, payload);
+    return data;
+  },
+  deleteAlbum: async (id: string) => {
+    await apiClient.delete(`/albums/${id}`);
+  },
+  upload: async (
+    kind: "image" | "audio",
+    file: UploadFileAsset,
+    onProgress?: (percent: number) => void
+  ) => {
+    const fd = new FormData();
+    fd.append("file", {
+      uri: file.uri,
+      name: file.name,
+      type: file.type,
+    } as unknown as Blob);
+    const { data } = await apiClient.post<UploadResponse>(`/upload/${kind}`, fd, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 180000,
+      onUploadProgress: (e) => {
+        if (onProgress && e.total) {
+          onProgress(Math.round((e.loaded * 100) / e.total));
+        }
+      },
+    });
+    return data;
+  },
+};

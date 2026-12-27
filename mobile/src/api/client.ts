@@ -11,6 +11,10 @@ const DEFAULT_SERVER_URL = normalizeServerUrl(
   process.env.EXPO_PUBLIC_API_URL || "http://localhost:8080"
 );
 
+function isLoopbackOrigin(origin: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin);
+}
+
 let currentServerOrigin = DEFAULT_SERVER_URL;
 let cachedAccessToken: string | null = null;
 let cachedRefreshToken: string | null = null;
@@ -39,7 +43,18 @@ export async function initClientStorage(): Promise<{
     SecureStore.getItemAsync(REFRESH_TOKEN_KEY),
   ]);
 
-  currentServerOrigin = savedUrl ? normalizeServerUrl(savedUrl) : DEFAULT_SERVER_URL;
+  const savedOrigin = savedUrl ? normalizeServerUrl(savedUrl) : "";
+  const envOrigin = process.env.EXPO_PUBLIC_API_URL
+    ? normalizeServerUrl(process.env.EXPO_PUBLIC_API_URL)
+    : "";
+  // Fresh install / first Expo Go open: if nothing was saved, or the saved
+  // address is just the localhost default (which on a phone means the phone
+  // itself), use the LAN address baked in at build/start time.
+  if (!savedOrigin || (isLoopbackOrigin(savedOrigin) && envOrigin && !isLoopbackOrigin(envOrigin))) {
+    currentServerOrigin = DEFAULT_SERVER_URL;
+  } else {
+    currentServerOrigin = savedOrigin;
+  }
   cachedAccessToken = savedAccess;
   cachedRefreshToken = savedRefresh;
   apiClient.defaults.baseURL = getApiBaseUrl();
