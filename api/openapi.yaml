@@ -1,0 +1,637 @@
+openapi: 3.0.3
+info:
+  title: My_Lab_Star_GO (LobStars) API
+  version: 1.0.0
+  description: >
+    Go backend for LobStars (My_Lab_Star_GO), shared by the web app (Web_My_Lab_Star_GO)
+    and the React Native + Expo mobile app (mobile/).
+servers:
+  - url: http://localhost:8080
+    description: Local development
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error: { type: string }
+    TokenPair:
+      type: object
+      required: [access_token, refresh_token, token_type, expires_in]
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        token_type: { type: string, example: bearer }
+        expires_in: { type: integer, example: 1800 }
+    UserInfo:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        profile_id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        username: { type: string }
+        avatar_url: { type: string, nullable: true }
+        bio: { type: string }
+        active_skin_id: { type: string, format: uuid, nullable: true }
+        is_admin: { type: boolean }
+        created_at: { type: string, format: date-time }
+    AuthResponse:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/UserInfo' }
+        tokens: { $ref: '#/components/schemas/TokenPair' }
+    Track:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        artist: { type: string }
+        album_id: { type: string, format: uuid, nullable: true }
+        duration: { type: integer }
+        file_url: { type: string }
+        image_url: { type: string }
+        genre: { type: string }
+        play_count: { type: integer }
+        jamendo_id: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+    Album:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        artist: { type: string }
+        image_url: { type: string }
+        release_year: { type: integer }
+        created_at: { type: string, format: date-time }
+        tracks:
+          type: array
+          items: { $ref: '#/components/schemas/Track' }
+    Playlist:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        image_url: { type: string }
+        owner_id: { type: string, format: uuid }
+        is_public: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        tracks:
+          type: array
+          items: { $ref: '#/components/schemas/Track' }
+    Skin:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        banner_url: { type: string }
+        background_url: { type: string }
+        thumbnail_url: { type: string, nullable: true }
+        button_style: { type: string, enum: [round, outline, pill, minimal, square] }
+        accent_color: { type: string, example: "#1DB954" }
+        accent_secondary: { type: string, example: "#1ed760" }
+        animation_type: { type: string, enum: [none, gradient-blobs, waveform, particles] }
+        is_public: { type: boolean }
+        is_preset: { type: boolean }
+        banners:
+          type: object
+          properties:
+            home: { type: string }
+            search: { type: string }
+            library: { type: string }
+            player: { type: string }
+        custom_banners:
+          type: object
+          additionalProperties: { type: string }
+        owner_id: { type: string, format: uuid, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    JamendoTrack:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        artist_name: { type: string }
+        album_name: { type: string }
+        duration: { type: integer }
+        audio: { type: string }
+        image: { type: string }
+        genre: { type: string }
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        '200': { description: OK }
+
+  /media/{path}:
+    get:
+      summary: Stream media file with HTTP Range / 206 Partial Content support
+      parameters:
+        - name: path
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Full file }
+        '206': { description: Partial Content }
+        '404': { description: Not Found }
+
+  /api/auth/register:
+    post:
+      summary: Register a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 6 }
+                username: { type: string }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+  /api/auth/login:
+    post:
+      summary: Login with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Authenticated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+  /api/auth/refresh:
+    post:
+      summary: Refresh JWT access/refresh pair
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '200':
+          description: Refreshed tokens
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+  /api/auth/logout:
+    post:
+      summary: Stateless logout acknowledgement
+      responses:
+        '200': { description: Logged out }
+  /api/auth/me:
+    get:
+      summary: Current authenticated user
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: User info
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserInfo' }
+  /api/auth/google:
+    get:
+      summary: Start Google OAuth2 flow
+      responses:
+        '307': { description: Redirect to Google }
+  /api/auth/google/callback:
+    get:
+      summary: Google OAuth2 callback
+      responses:
+        '307': { description: Redirect to frontend with tokens in hash }
+  /api/auth/github:
+    get:
+      summary: Start GitHub OAuth2 flow
+      responses:
+        '307': { description: Redirect to GitHub }
+  /api/auth/github/callback:
+    get:
+      summary: GitHub OAuth2 callback
+      responses:
+        '307': { description: Redirect to frontend with tokens in hash }
+
+  /api/users/me:
+    get:
+      summary: Get current user profile
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: User profile }
+    put:
+      summary: Update current user profile (username, avatar_url, bio)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Updated user profile }
+
+  /api/songs:
+    get:
+      summary: List tracks with pagination and optional genre filter
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+        - name: genre
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: List of tracks
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Track' }
+    post:
+      summary: Create track (Admin)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Track created }
+  /api/songs/featured:
+    get:
+      summary: Featured tracks
+      responses:
+        '200': { description: List of tracks }
+  /api/songs/made-for-you:
+    get:
+      summary: Made-for-you tracks
+      responses:
+        '200': { description: List of tracks }
+  /api/songs/trending:
+    get:
+      summary: Trending tracks ordered by play_count
+      responses:
+        '200': { description: List of tracks }
+  /api/songs/browse-by-genre:
+    get:
+      summary: Genre breakdown with track counts
+      responses:
+        '200': { description: List of genres }
+  /api/songs/{id}:
+    get:
+      summary: Get track by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Track }
+    put:
+      summary: Update track (Admin)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Updated track }
+    delete:
+      summary: Delete track (Admin)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Deleted }
+
+  /api/albums:
+    get:
+      summary: List all albums
+      responses:
+        '200': { description: List of albums }
+    post:
+      summary: Create album (Admin)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Created }
+  /api/albums/{id}:
+    get:
+      summary: Get album with tracks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Album with tracks }
+    put:
+      summary: Update album (Admin)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Updated }
+    delete:
+      summary: Delete album (Admin)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Deleted }
+
+  /api/playlists:
+    get:
+      summary: List public playlists
+      responses:
+        '200': { description: Public playlists }
+    post:
+      summary: Create playlist
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Created }
+  /api/playlists/me:
+    get:
+      summary: List current user's playlists
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: User playlists }
+  /api/playlists/{id}:
+    get:
+      summary: Get playlist with tracks
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Playlist }
+    put:
+      summary: Update playlist (owner or admin)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Updated }
+    delete:
+      summary: Delete playlist (owner or admin)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Deleted }
+  /api/playlists/{id}/tracks:
+    post:
+      summary: Add track to playlist
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201': { description: Added }
+  /api/playlists/{id}/tracks/{track_id}:
+    delete:
+      summary: Remove track from playlist
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: track_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Removed }
+
+  /api/library/likes:
+    get:
+      summary: List liked tracks (server-side synced)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Liked tracks }
+    post:
+      summary: Like a track (JSON {track_id} or /api/library/likes/{track_id})
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Liked }
+    delete:
+      summary: Unlike a track (JSON {track_id} or /api/library/likes/{track_id})
+      security: [{ BearerAuth: [] }]
+      responses:
+        '204': { description: Unliked }
+  /api/library/albums:
+    get:
+      summary: List saved albums (server-side synced)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Saved albums }
+    post:
+      summary: Save an album (JSON {album_id} or /api/library/albums/{album_id})
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Saved }
+    delete:
+      summary: Remove a saved album
+      security: [{ BearerAuth: [] }]
+      responses:
+        '204': { description: Removed }
+
+  /api/player/play:
+    post:
+      summary: Record track play in listening_history and increment play_count
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Recorded }
+  /api/player/history:
+    get:
+      summary: Get user's listening history
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: History items }
+
+  /api/search:
+    get:
+      summary: Search tracks, albums, and artists via ILIKE
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Search results }
+
+  /api/recommendations:
+    get:
+      summary: Rule-based recommendations from listening history (5-minute cache)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Recommended tracks }
+
+  /api/skins/presets:
+    get:
+      summary: List all 15 preset LobStars themes
+      responses:
+        '200': { description: Preset skins }
+  /api/skins:
+    get:
+      summary: List public skins + current user's custom skins
+      responses:
+        '200': { description: Skins }
+  /api/skins/active:
+    get:
+      summary: Get active skin with user banner overrides
+      responses:
+        '200': { description: Active skin }
+  /api/skins/{id}:
+    get:
+      summary: Get skin by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Skin }
+    delete:
+      summary: Delete user's custom skin
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Deleted }
+  /api/skins/{id}/activate:
+    post:
+      summary: Activate a skin for the current user
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Activated skin }
+  /api/skins/{id}/banners:
+    get:
+      summary: Get skin with resolved 4 banner slots
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Skin banners }
+  /api/skins/{id}/banners/{slot}:
+    post:
+      summary: Upload & crop (1200x400 WebP, max 10MB) custom banner for slot (home/search/library/player); forbidden for "Стандартный"
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: slot
+          in: path
+          required: true
+          schema: { type: string, enum: [home, search, library, player] }
+      responses:
+        '200': { description: Updated skin with banner override }
+    delete:
+      summary: Reset custom banner override for slot
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: slot
+          in: path
+          required: true
+          schema: { type: string, enum: [home, search, library, player] }
+      responses:
+        '200': { description: Updated skin }
+  /api/skins/create-custom:
+    post:
+      summary: Create custom skin from 1–4 photos (auto 1200x400 WebP crop + dominant accent colors)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Created custom skin }
+
+  /api/jamendo/search:
+    get:
+      summary: Search Jamendo catalog
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: tags
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 15 }
+      responses:
+        '200': { description: Jamendo tracks }
+  /api/jamendo/discover:
+    get:
+      summary: Discover Jamendo tracks matched to active skin tags with rotation
+      responses:
+        '200': { description: Skin-matched Jamendo tracks }
+  /api/jamendo/import:
+    post:
+      summary: Import Jamendo track into local DB (Admin)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Imported track }
+
+  /api/upload/image:
+    post:
+      summary: Upload cover image (Admin, max 10MB)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Uploaded URL }
+  /api/upload/audio:
+    post:
+      summary: Upload audio file (Admin, max 50MB)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Uploaded URL }
