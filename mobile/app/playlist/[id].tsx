@@ -20,7 +20,7 @@ import { useLibraryStore } from "../../src/store/useLibraryStore";
 import { usePlayerStore } from "../../src/store/usePlayerStore";
 import { useSkinStore } from "../../src/store/useSkinStore";
 import type { Playlist, Track } from "../../src/types/api";
-import { extractApiError, resolveMediaUrl } from "../../src/utils/format";
+import { extractApiError, getImageSource } from "../../src/utils/format";
 import {
   COLORS,
   getSkinAccent,
@@ -59,7 +59,7 @@ export default function PlaylistDetailScreen() {
     user && playlist && (playlist.owner_id === user.id || user.is_admin)
   );
   const tracks = playlist?.tracks ?? [];
-  const coverUri = resolveMediaUrl(playlist?.image_url, serverOrigin);
+  const coverUri = getImageSource(playlist?.image_url, serverOrigin);
 
   const handleRemoveTrack = (track: Track) => {
     if (!playlist) return;
@@ -144,7 +144,7 @@ export default function PlaylistDetailScreen() {
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.header}>
             {coverUri ? (
-              <Image source={{ uri: coverUri }} style={styles.cover} />
+              <Image source={coverUri} style={styles.cover} />
             ) : (
               <View style={[styles.cover, styles.coverFallback]}>
                 <Ionicons name="list" size={54} color={accent} />

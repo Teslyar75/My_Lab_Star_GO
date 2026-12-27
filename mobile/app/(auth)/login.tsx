@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -35,6 +36,7 @@ export default function LoginScreen() {
   const register = useAuthStore((s) => s.register);
   const setServerOrigin = useAuthStore((s) => s.setServerOrigin);
   const enterGuestMode = useAuthStore((s) => s.enterGuestMode);
+  const enterStandaloneMode = useAuthStore((s) => s.enterStandaloneMode);
   const clearError = useAuthStore((s) => s.clearError);
 
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -82,6 +84,13 @@ export default function LoginScreen() {
     }
   };
 
+  const handleStandalone = async () => {
+    setLocalError(null);
+    clearError();
+    await enterStandaloneMode();
+    router.replace("/(tabs)");
+  };
+
   const handleGuest = async () => {
     if (serverInput.trim() && serverInput.trim() !== serverOrigin) {
       await setServerOrigin(serverInput);
@@ -105,16 +114,37 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.logoWrap}>
-            <View style={[styles.logoIcon, { backgroundColor: accent }]}>
-              <Ionicons name="musical-notes" size={30} color="#09090e" />
-            </View>
+            <Image
+              source={require("../../assets/icon.png")}
+              style={styles.logoImage}
+              resizeMode="cover"
+            />
             <Text style={styles.brand}>LobStars</Text>
             <Text style={styles.tagline}>
               Музыка, 15 тем оформления и синхронизация с Go-сервером
             </Text>
           </View>
 
+          <Pressable
+            onPress={() => void handleStandalone()}
+            style={({ pressed }) => [
+              styles.standaloneBtn,
+              { borderColor: accent, backgroundColor: hexWithAlpha(accent, 0.16) },
+              pressed && { opacity: 0.8 },
+            ]}
+          >
+            <View style={[styles.standaloneIcon, { backgroundColor: accent }]}>
+              <Ionicons name="phone-portrait" size={24} color="#09090e" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.standaloneTitle}>Автономный режим (без ПК)</Text>
+              <Text style={styles.standaloneSub}>Все 15 скинов внутри + музыка из Jamendo</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={accent} />
+          </Pressable>
+
           <View style={styles.card}>
+            <Text style={styles.serverLoginHint}>Или войдите на домашний Go-сервер (ПК):</Text>
             <View style={styles.modeTabs}>
               <Pressable
                 onPress={() => {
@@ -292,12 +322,41 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 4,
   },
-  logoIcon: {
-    width: 60,
-    height: 60,
+  logoImage: {
+    width: 84,
+    height: 84,
+    borderRadius: 22,
+    marginBottom: 10,
+  },
+  standaloneBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
     borderRadius: 18,
+    borderWidth: 1.5,
+    padding: 14,
+  },
+  standaloneIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
+  },
+  standaloneTitle: {
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: "800",
+  },
+  standaloneSub: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  serverLoginHint: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: "600",
     marginBottom: 10,
   },
   brand: {

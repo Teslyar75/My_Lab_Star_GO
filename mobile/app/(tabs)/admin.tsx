@@ -29,15 +29,15 @@ import { useAuthStore } from "../../src/store/useAuthStore";
 import { usePlayerStore } from "../../src/store/usePlayerStore";
 import { useSkinStore } from "../../src/store/useSkinStore";
 import type { Album, JamendoTrack, Track } from "../../src/types/api";
-import { extractApiError, formatDuration, resolveMediaUrl } from "../../src/utils/format";
+import { extractApiError, formatDuration, getImageSource } from "../../src/utils/format";
 import { COLORS, getSkinAccent } from "../../src/utils/theme";
 
 type AdminTab = "tracks" | "albums" | "jamendo";
 
 function Cover({ url, icon }: { url?: string | null; icon: React.ComponentProps<typeof Ionicons>["name"] }) {
-  const resolved = resolveMediaUrl(url, getServerOrigin());
+  const resolved = getImageSource(url, getServerOrigin());
   if (resolved) {
-    return <Image source={{ uri: resolved }} style={styles.cover} />;
+    return <Image source={resolved} style={styles.cover} />;
   }
   return (
     <View style={[styles.cover, styles.coverPlaceholder]}>
@@ -397,6 +397,7 @@ export default function AdminScreen() {
         audio_url: jt.audio,
         image_url: jt.image,
         genre: jt.genre || "Jamendo",
+        album_name: jt.album_name,
       });
       setImportedIds((prev) => ({ ...prev, [jt.id]: true }));
       notify(`Импортирован трек «${jt.name}».`);

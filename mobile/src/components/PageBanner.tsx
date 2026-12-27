@@ -4,7 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useAuthStore } from "../store/useAuthStore";
 import { useSkinStore } from "../store/useSkinStore";
 import type { BannerSlot } from "../types/api";
-import { resolveMediaUrl } from "../utils/format";
+import { getImageSource } from "../utils/format";
 import {
   COLORS,
   getBannerUrlForSlot,
@@ -33,7 +33,7 @@ export function PageBanner({
   const [imgError, setImgError] = useState(false);
 
   const rawBanner = getBannerUrlForSlot(activeSkin, slot);
-  const bannerUri = resolveMediaUrl(rawBanner, serverOrigin);
+  const bannerUri = getImageSource(rawBanner, serverOrigin);
   const accent = getSkinAccent(activeSkin);
   const secondary = getSkinSecondary(activeSkin);
 
@@ -47,7 +47,7 @@ export function PageBanner({
       />
       {bannerUri && !imgError ? (
         <Image
-          source={{ uri: bannerUri }}
+          source={bannerUri}
           style={StyleSheet.absoluteFill}
           resizeMode="cover"
           onError={() => setImgError(true)}

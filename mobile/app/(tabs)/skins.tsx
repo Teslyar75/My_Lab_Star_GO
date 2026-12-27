@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, type ComponentProps } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -21,7 +21,7 @@ import { SkinBannerEditorModal } from "../../src/components/SkinBannerEditorModa
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { useSkinStore } from "../../src/store/useSkinStore";
 import type { Skin } from "../../src/types/api";
-import { extractApiError, resolveMediaUrl } from "../../src/utils/format";
+import { extractApiError, getImageSource } from "../../src/utils/format";
 import {
   BUTTON_STYLE_LABELS,
   COLORS,
@@ -38,6 +38,8 @@ export default function SkinsScreen() {
   const serverOrigin = useAuthStore((s) => s.serverOrigin);
   const setServerOrigin = useAuthStore((s) => s.setServerOrigin);
   const logout = useAuthStore((s) => s.logout);
+  const appMode = useAuthStore((s) => s.appMode);
+  const switchMode = useAuthStore((s) => s.switchMode);
 
   const skins = useSkinStore((s) => s.skins);
   const activeSkin = useSkinStore((s) => s.activeSkin);
@@ -101,7 +103,7 @@ export default function SkinsScreen() {
   const renderSkinCard = (skin: Skin) => {
     const isActive = activeSkin?.id === skin.id;
     const previewRaw = getBannerUrlForSlot(skin, "home");
-    const previewUri = resolveMediaUrl(previewRaw, serverOrigin);
+    const previewUri = getImageSource(previewRaw, serverOrigin);
     const isOwner = Boolean(user && !skin.is_preset && skin.owner_id === user.id);
 
     return (
@@ -125,7 +127,7 @@ export default function SkinsScreen() {
           />
           {previewUri ? (
             <Image
-              source={{ uri: previewUri }}
+              source={previewUri}
               style={StyleSheet.absoluteFill}
               resizeMode="cover"
             />
@@ -226,7 +228,7 @@ export default function SkinsScreen() {
             <Text style={styles.pageTitle}>Скины и темы</Text>
             <Text style={styles.pageSub}>
               {user
-                ? `Аккаунт: ${user.username}`
+                ? `Аккаунт: ${user.username}${appMode === "standalone" ? " • Автономный режим" : ""}`
                 : "Гостевой режим — предпросмотр 15 тем"}
             </Text>
           </View>
@@ -253,6 +255,40 @@ export default function SkinsScreen() {
 
         {showSettings ? (
           <View style={styles.settingsCard}>
+            <Text style={styles.settingsTitle}>Режим работы</Text>
+            <View style={styles.modeRow}>
+              {(
+                [
+                  { id: "standalone", label: "Автономный (без ПК)", icon: "phone-portrait-outline" },
+                  { id: "server", label: "Домашний сервер (ПК)", icon: "server-outline" },
+                ] as { id: "standalone" | "server"; label: string; icon: ComponentProps<typeof Ionicons>["name"] }[]
+              ).map((m) => {
+                const active = appMode === m.id;
+                return (
+                  <Pressable
+                    key={m.id}
+                    onPress={() => {
+                      if (active) return;
+                      void switchMode(m.id).then(() => loadSkins(true));
+                    }}
+                    style={[
+                      styles.modeOption,
+                      active && { borderColor: accent, backgroundColor: hexWithAlpha(accent, 0.18) },
+                    ]}
+                  >
+                    <Ionicons name={m.icon} size={18} color={active ? accent : COLORS.textMuted} />
+                    <Text style={[styles.modeOptionText, active && { color: accent }]}>{m.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={styles.modeHint}>
+              {appMode === "standalone"
+                ? "Сейчас: автономный режим. Скины, баннеры и обложки внутри приложения, музыка и импорт — напрямую из Jamendo, библиотека хранится в памяти телефона."
+                : "Сейчас: домашний сервер " + serverOrigin}
+            </Text>
+            {appMode === "server" ? (
+              <>
             <Text style={styles.settingsTitle}>Адрес Go-сервера</Text>
             <TextInput
               value={serverInput}
@@ -276,6 +312,8 @@ export default function SkinsScreen() {
                 Сохранить и обновить
               </Text>
             </Pressable>
+              </>
+            ) : null}
           </View>
         ) : null}
 
@@ -337,6 +375,34 @@ export default function SkinsScreen() {
 }
 
 const styles = StyleSheet.create({
+  modeRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 8,
+    marginBottom: 8,
+  },
+  modeOption: {
+    flex: 1,
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceElevated,
+  },
+  modeOptionText: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  modeHint: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    marginBottom: 10,
+  },
   safe: {
     flex: 1,
     backgroundColor: COLORS.bg,

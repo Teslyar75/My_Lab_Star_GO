@@ -17,7 +17,7 @@ import { useAuthStore } from "../src/store/useAuthStore";
 import { useLibraryStore } from "../src/store/useLibraryStore";
 import { usePlayerStore } from "../src/store/usePlayerStore";
 import { useSkinStore } from "../src/store/useSkinStore";
-import { formatMillis, resolveMediaUrl } from "../src/utils/format";
+import { formatMillis, getImageSource } from "../src/utils/format";
 import {
   COLORS,
   getBannerUrlForSlot,
@@ -64,11 +64,11 @@ export default function PlayerScreen() {
 
   const accent = getSkinAccent(activeSkin);
   const secondary = getSkinSecondary(activeSkin);
-  const bannerUri = resolveMediaUrl(
+  const bannerUri = getImageSource(
     getBannerUrlForSlot(activeSkin, "player"),
     serverOrigin
   );
-  const coverUri = resolveMediaUrl(currentTrack?.image_url, serverOrigin);
+  const coverUri = getImageSource(currentTrack?.image_url, serverOrigin);
 
   const sliderPos = seeking ? seekValue : positionMillis;
   const maxDuration = Math.max(durationMillis, 1000);
@@ -81,7 +81,7 @@ export default function PlayerScreen() {
       />
       {bannerUri ? (
         <Image
-          source={{ uri: bannerUri }}
+          source={bannerUri}
           style={[StyleSheet.absoluteFill, { opacity: 0.35 }]}
           resizeMode="cover"
         />
@@ -132,7 +132,7 @@ export default function PlayerScreen() {
             </Text>
             {queue.map((item, idx) => {
               const isCurrent = idx === currentIndex;
-              const uri = resolveMediaUrl(item.image_url, serverOrigin);
+              const uri = getImageSource(item.image_url, serverOrigin);
               return (
                 <Pressable
                   key={`${item.id}-${idx}`}
@@ -143,7 +143,7 @@ export default function PlayerScreen() {
                   ]}
                 >
                   {uri ? (
-                    <Image source={{ uri }} style={styles.queueCover} />
+                    <Image source={uri} style={styles.queueCover} />
                   ) : (
                     <View style={[styles.queueCover, styles.coverFallback]}>
                       <Ionicons name="musical-note" size={16} color={COLORS.textMuted} />
@@ -171,7 +171,7 @@ export default function PlayerScreen() {
           <View style={styles.main}>
             <View style={styles.artWrap}>
               {coverUri ? (
-                <Image source={{ uri: coverUri }} style={styles.art} />
+                <Image source={coverUri} style={styles.art} />
               ) : (
                 <View style={[styles.art, styles.coverFallback]}>
                   <Ionicons name="musical-notes" size={72} color={COLORS.textMuted} />

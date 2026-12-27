@@ -15,7 +15,7 @@ import { skinsApi } from "../api/endpoints";
 import { useAuthStore } from "../store/useAuthStore";
 import { useSkinStore } from "../store/useSkinStore";
 import type { BannerSlot, Skin } from "../types/api";
-import { extractApiError, resolveMediaUrl } from "../utils/format";
+import { extractApiError, getImageSource } from "../utils/format";
 import {
   BANNER_SLOTS,
   BANNER_SLOT_LABELS,
@@ -116,7 +116,7 @@ export function SkinBannerEditorModal({ skin, onClose }: SkinBannerEditorModalPr
           <ScrollView showsVerticalScrollIndicator={false}>
             {BANNER_SLOTS.map((slot) => {
               const rawUrl = getBannerUrlForSlot(currentSkin, slot);
-              const uri = resolveMediaUrl(rawUrl, serverOrigin);
+              const uri = getImageSource(rawUrl, serverOrigin);
               const hasCustom = Boolean(currentSkin.custom_banners?.[slot]);
               const isBusy = busySlot === slot;
 
@@ -131,7 +131,7 @@ export function SkinBannerEditorModal({ skin, onClose }: SkinBannerEditorModalPr
 
                   <View style={styles.previewWrap}>
                     {uri ? (
-                      <Image source={{ uri }} style={styles.preview} resizeMode="cover" />
+                      <Image source={uri} style={styles.preview} resizeMode="cover" />
                     ) : (
                       <View style={[styles.preview, styles.previewFallback]}>
                         <Ionicons name="image-outline" size={26} color={COLORS.textDim} />

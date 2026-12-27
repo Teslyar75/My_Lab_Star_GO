@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { skinsApi } from "../api/endpoints";
 import type { Skin } from "../types/api";
+import { PRESET_SKINS } from "../data/bundledAssets";
+import { isStandalone } from "../api/standalone";
 import { extractApiError } from "../utils/format";
 
 interface SkinState {
@@ -47,6 +49,18 @@ export const useSkinStore = create<SkinState>((set, get) => ({
         set({ skins: presets, activeSkin: resolvedActive, isLoading: false });
       }
     } catch (err) {
+      // Server unreachable (PC off): fall back to the 15 preset skins bundled in the APK.
+      if (get().skins.length === 0) {
+        const presets = PRESET_SKINS.map((p) => ({ ...p, banners: { ...p.banners } }));
+        const prev = get().activeSkin;
+        const resolvedActive =
+          (prev && presets.find((p) => p.id === prev.id)) ||
+          presets.find((p) => p.name === "Стандартный") ||
+          presets[0] ||
+          null;
+        set({ skins: presets, activeSkin: resolvedActive, isLoading: false, error: null });
+        return;
+      }
       set({
         isLoading: false,
         error: extractApiError(err, "Не удалось загрузить скины"),
@@ -55,7 +69,7 @@ export const useSkinStore = create<SkinState>((set, get) => ({
   },
 
   activateSkin: async (skinId: string, isAuthenticated: boolean) => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated && !isStandalone()) {
       const found = get().skins.find((s) => s.id === skinId);
       if (found) set({ activeSkin: found });
       return;

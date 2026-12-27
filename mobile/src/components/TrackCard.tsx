@@ -3,7 +3,7 @@ import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "../store/useAuthStore";
 import { useSkinStore } from "../store/useSkinStore";
-import { resolveMediaUrl } from "../utils/format";
+import { getImageSource } from "../utils/format";
 import { COLORS, getSkinAccent } from "../utils/theme";
 
 interface TrackCardProps {
@@ -13,6 +13,9 @@ interface TrackCardProps {
   isActive?: boolean;
   badge?: string;
   onPress: () => void;
+  /** Optional "+" action (e.g. import a Jamendo track into the local library). */
+  onAdd?: () => void;
+  added?: boolean;
 }
 
 export function TrackCard({
@@ -22,11 +25,13 @@ export function TrackCard({
   isActive = false,
   badge,
   onPress,
+  onAdd,
+  added = false,
 }: TrackCardProps) {
   const serverOrigin = useAuthStore((s) => s.serverOrigin);
   const activeSkin = useSkinStore((s) => s.activeSkin);
   const accent = getSkinAccent(activeSkin);
-  const uri = resolveMediaUrl(imageUrl, serverOrigin);
+  const uri = getImageSource(imageUrl, serverOrigin);
 
   return (
     <Pressable
@@ -39,7 +44,7 @@ export function TrackCard({
     >
       <View style={styles.imageWrap}>
         {uri ? (
-          <Image source={{ uri }} style={styles.image} />
+          <Image source={uri} style={styles.image} />
         ) : (
           <View style={[styles.image, styles.fallback]}>
             <Ionicons name="musical-notes" size={32} color={COLORS.textMuted} />
@@ -49,6 +54,18 @@ export function TrackCard({
           <View style={[styles.badge, { backgroundColor: accent }]}>
             <Text style={styles.badgeText}>{badge}</Text>
           </View>
+        ) : null}
+        {onAdd ? (
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation?.();
+              if (!added) onAdd();
+            }}
+            hitSlop={8}
+            style={[styles.addFab, added && { backgroundColor: accent, borderColor: accent }]}
+          >
+            <Ionicons name={added ? "checkmark" : "add"} size={18} color={added ? "#09090e" : "#fff"} />
+          </Pressable>
         ) : null}
         <View style={[styles.playFab, { backgroundColor: accent }]}>
           <Ionicons name="play" size={16} color="#09090e" />
@@ -105,6 +122,19 @@ const styles = StyleSheet.create({
     color: "#09090e",
     fontSize: 10,
     fontWeight: "800",
+  },
+  addFab: {
+    position: "absolute",
+    right: 6,
+    top: 6,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.65)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.5)",
   },
   playFab: {
     position: "absolute",

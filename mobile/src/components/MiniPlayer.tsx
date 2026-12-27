@@ -12,7 +12,7 @@ import { useRouter } from "expo-router";
 import { useAuthStore } from "../store/useAuthStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useSkinStore } from "../store/useSkinStore";
-import { resolveMediaUrl } from "../utils/format";
+import { getImageSource } from "../utils/format";
 import { COLORS, getSkinAccent } from "../utils/theme";
 
 export function MiniPlayer() {
@@ -30,7 +30,7 @@ export function MiniPlayer() {
   if (!currentTrack) return null;
 
   const accent = getSkinAccent(activeSkin);
-  const coverUri = resolveMediaUrl(currentTrack.image_url, serverOrigin);
+  const coverUri = getImageSource(currentTrack.image_url, serverOrigin);
   const progress =
     durationMillis > 0 ? Math.min(1, positionMillis / durationMillis) : 0;
 
@@ -49,7 +49,7 @@ export function MiniPlayer() {
       </View>
       <View style={styles.row}>
         {coverUri ? (
-          <Image source={{ uri: coverUri }} style={styles.cover} />
+          <Image source={coverUri} style={styles.cover} />
         ) : (
           <View style={[styles.cover, styles.coverFallback]}>
             <Ionicons name="musical-note" size={18} color={COLORS.textMuted} />

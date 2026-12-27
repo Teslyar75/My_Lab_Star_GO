@@ -127,6 +127,8 @@ export interface SearchResponse {
   tracks: Track[];
   albums: Album[];
   artists: ArtistResult[];
+  /** Standalone mode only: live Jamendo results for the same query. */
+  jamendo?: JamendoTrack[];
 }
 
 export interface HistoryItem {
@@ -163,4 +165,6 @@ export interface ImportJamendoPayload {
   audio_url: string;
   image_url: string;
   genre: string;
+  /** Optional: used in standalone mode to auto-create a local album. */
+  album_name?: string;
 }

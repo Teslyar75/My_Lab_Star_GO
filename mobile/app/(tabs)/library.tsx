@@ -19,7 +19,7 @@ import { useAuthStore } from "../../src/store/useAuthStore";
 import { useLibraryStore } from "../../src/store/useLibraryStore";
 import { useSkinStore } from "../../src/store/useSkinStore";
 import type { Track } from "../../src/types/api";
-import { resolveMediaUrl } from "../../src/utils/format";
+import { getImageSource } from "../../src/utils/format";
 import {
   COLORS,
   getSkinAccent,
@@ -188,7 +188,7 @@ export default function LibraryScreen() {
           ) : (
             <View style={styles.cardsList}>
               {savedAlbums.map((album) => {
-                const uri = resolveMediaUrl(album.image_url, serverOrigin);
+                const uri = getImageSource(album.image_url, serverOrigin);
                 return (
                   <Pressable
                     key={album.id}
@@ -196,7 +196,7 @@ export default function LibraryScreen() {
                     style={styles.albumRow}
                   >
                     {uri ? (
-                      <Image source={{ uri }} style={styles.albumCover} />
+                      <Image source={uri} style={styles.albumCover} />
                     ) : (
                       <View style={[styles.albumCover, styles.coverFallback]}>
                         <Ionicons name="disc" size={24} color={COLORS.textMuted} />
@@ -226,7 +226,7 @@ export default function LibraryScreen() {
           ) : (
             <View style={styles.cardsList}>
               {playlists.map((pl) => {
-                const uri = resolveMediaUrl(pl.image_url, serverOrigin);
+                const uri = getImageSource(pl.image_url, serverOrigin);
                 return (
                   <Pressable
                     key={pl.id}
@@ -234,7 +234,7 @@ export default function LibraryScreen() {
                     style={styles.albumRow}
                   >
                     {uri ? (
-                      <Image source={{ uri }} style={styles.albumCover} />
+                      <Image source={uri} style={styles.albumCover} />
                     ) : (
                       <View style={[styles.albumCover, styles.coverFallback]}>
                         <Ionicons name="list" size={24} color={accent} />

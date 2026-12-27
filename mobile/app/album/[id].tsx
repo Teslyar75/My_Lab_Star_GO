@@ -20,7 +20,7 @@ import { useLibraryStore } from "../../src/store/useLibraryStore";
 import { usePlayerStore } from "../../src/store/usePlayerStore";
 import { useSkinStore } from "../../src/store/useSkinStore";
 import type { Album, Track } from "../../src/types/api";
-import { extractApiError, resolveMediaUrl } from "../../src/utils/format";
+import { extractApiError, getImageSource } from "../../src/utils/format";
 import {
   COLORS,
   getSkinAccent,
@@ -58,7 +58,7 @@ export default function AlbumDetailScreen() {
   }, [id]);
 
   const tracks = album?.tracks ?? [];
-  const coverUri = resolveMediaUrl(album?.image_url, serverOrigin);
+  const coverUri = getImageSource(album?.image_url, serverOrigin);
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
@@ -84,7 +84,7 @@ export default function AlbumDetailScreen() {
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.header}>
             {coverUri ? (
-              <Image source={{ uri: coverUri }} style={styles.cover} />
+              <Image source={coverUri} style={styles.cover} />
             ) : (
               <View style={[styles.cover, styles.coverFallback]}>
                 <Ionicons name="disc" size={54} color={COLORS.textMuted} />

@@ -8,6 +8,15 @@ import {
   setOnAuthExpired,
 } from "../api/client";
 import { authApi } from "../api/endpoints";
+import {
+  getAppMode,
+  hasStandaloneSession,
+  initAppMode,
+  LOCAL_ADMIN_USER,
+  setAppMode,
+  setStandaloneSession,
+  type AppMode,
+} from "../api/standalone";
 import type { UserInfo } from "../types/api";
 import { extractApiError } from "../utils/format";
 
@@ -18,6 +27,8 @@ interface AuthState {
   isLoading: boolean;
   serverOrigin: string;
   error: string | null;
+  /** "standalone" = всё хранится на телефоне, музыка из Jamendo; "server" = домашний Go-сервер на ПК. */
+  appMode: AppMode;
 
   bootstrap: () => Promise<void>;
   setServerOrigin: (url: string) => Promise<string>;
@@ -26,6 +37,10 @@ interface AuthState {
   enterGuestMode: () => void;
   logout: () => Promise<void>;
   clearError: () => void;
+  /** Sign in locally as the admin without any network call to the PC. */
+  enterStandaloneMode: () => Promise<void>;
+  /** Switch between "Автономный (без ПК)" and "Домашний сервер (ПК)". */
+  switchMode: (mode: AppMode) => Promise<void>;
 }
 
 export const useAuthStore = create<AuthState>((set) => {
@@ -40,12 +55,22 @@ export const useAuthStore = create<AuthState>((set) => {
     isLoading: false,
     serverOrigin: getServerOrigin(),
     error: null,
+    appMode: getAppMode(),
 
     bootstrap: async () => {
       set({ isLoading: true, error: null });
       try {
         const { serverOrigin, accessToken } = await initClientStorage();
-        set({ serverOrigin });
+        const mode = await initAppMode();
+        set({ serverOrigin, appMode: mode });
+        if (mode === "standalone") {
+          if (hasStandaloneSession()) {
+            set({ user: { ...LOCAL_ADMIN_USER }, isGuest: false, isInitialized: true, isLoading: false });
+          } else {
+            set({ user: null, isInitialized: true, isLoading: false });
+          }
+          return;
+        }
         if (accessToken) {
           try {
             const me = await authApi.me();
@@ -69,6 +94,10 @@ export const useAuthStore = create<AuthState>((set) => {
 
     login: async (email: string, password: string) => {
       set({ isLoading: true, error: null });
+      if (getAppMode() !== "server") {
+        await setAppMode("server");
+        set({ appMode: "server" });
+      }
       try {
         const res = await authApi.login({ email: email.trim(), password });
         await saveTokens(res.tokens);
@@ -82,6 +111,10 @@ export const useAuthStore = create<AuthState>((set) => {
 
     register: async (email: string, password: string, username: string) => {
       set({ isLoading: true, error: null });
+      if (getAppMode() !== "server") {
+        await setAppMode("server");
+        set({ appMode: "server" });
+      }
       try {
         const res = await authApi.register({
           email: email.trim(),
@@ -101,7 +134,36 @@ export const useAuthStore = create<AuthState>((set) => {
       set({ isGuest: true, user: null, error: null });
     },
 
+    enterStandaloneMode: async () => {
+      await setAppMode("standalone");
+      await setStandaloneSession(true);
+      set({ user: { ...LOCAL_ADMIN_USER }, isGuest: false, appMode: "standalone", error: null, isLoading: false });
+    },
+
+    switchMode: async (mode: AppMode) => {
+      if (mode === "standalone") {
+        await setAppMode("standalone");
+        await setStandaloneSession(true);
+        set({ user: { ...LOCAL_ADMIN_USER }, isGuest: false, appMode: "standalone", error: null });
+        return;
+      }
+      await setAppMode("server");
+      await setStandaloneSession(false);
+      let user: UserInfo | null = null;
+      try {
+        user = await authApi.me();
+      } catch {
+        user = null;
+      }
+      set({ user, isGuest: false, appMode: "server", error: null });
+    },
+
     logout: async () => {
+      if (getAppMode() === "standalone") {
+        await setStandaloneSession(false);
+        set({ user: null, isGuest: false, error: null });
+        return;
+      }
       try {
         await authApi.logout();
       } catch {

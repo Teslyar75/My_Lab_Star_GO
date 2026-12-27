@@ -6,7 +6,7 @@ import { useLibraryStore } from "../store/useLibraryStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useSkinStore } from "../store/useSkinStore";
 import type { Track } from "../types/api";
-import { formatDuration, resolveMediaUrl } from "../utils/format";
+import { formatDuration, getImageSource } from "../utils/format";
 import { COLORS, getSkinAccent, hexWithAlpha } from "../utils/theme";
 
 interface TrackRowProps {
@@ -38,7 +38,7 @@ export function TrackRow({
 
   const isCurrent = currentTrack?.id === track.id;
   const accent = getSkinAccent(activeSkin);
-  const coverUri = resolveMediaUrl(track.image_url, serverOrigin);
+  const coverUri = getImageSource(track.image_url, serverOrigin);
 
   const handlePress = () => {
     if (isCurrent) {
@@ -65,7 +65,7 @@ export function TrackRow({
 
       <View style={styles.coverWrap}>
         {coverUri ? (
-          <Image source={{ uri: coverUri }} style={styles.cover} />
+          <Image source={coverUri} style={styles.cover} />
         ) : (
           <View style={[styles.cover, styles.coverFallback]}>
             <Ionicons name="musical-notes" size={20} color={COLORS.textMuted} />

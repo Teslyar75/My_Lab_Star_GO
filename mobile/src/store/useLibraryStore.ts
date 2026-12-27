@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { libraryApi, playerApi, playlistsApi } from "../api/endpoints";
+import { isStandalone } from "../api/standalone";
 import type { Album, CreatePlaylistPayload, HistoryItem, Playlist, Track } from "../types/api";
 
 interface LibraryState {
@@ -70,7 +71,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   },
 
   toggleLike: async (track: Track) => {
-    if (track.id.startsWith("jamendo:")) return;
+    if (track.id.startsWith("jamendo:") && !isStandalone()) return;
     const currentlyLiked = Boolean(get().likedIds[track.id]);
 
     if (currentlyLiked) {

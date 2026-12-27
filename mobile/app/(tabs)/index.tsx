@@ -11,7 +11,10 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 import { jamendoApi, recommendationsApi, songsApi } from "../../src/api/endpoints";
+import { localJamendo } from "../../src/api/standaloneApi";
+import { useLibraryStore } from "../../src/store/useLibraryStore";
 import { AddToPlaylistModal } from "../../src/components/AddToPlaylistModal";
 import { PageBanner } from "../../src/components/PageBanner";
 import { TrackCard } from "../../src/components/TrackCard";
@@ -26,7 +29,12 @@ import { COLORS, getSkinAccent, hexWithAlpha } from "../../src/utils/theme";
 const JAMENDO_BATCH = 6;
 
 export default function HomeScreen() {
+  const router = useRouter();
   const user = useAuthStore((s) => s.user);
+  const appMode = useAuthStore((s) => s.appMode);
+  const standalone = appMode === "standalone";
+  const playlists = useLibraryStore((s) => s.playlists);
+  const loadLibrary = useLibraryStore((s) => s.loadLibrary);
   const activeSkin = useSkinStore((s) => s.activeSkin);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const playTrack = usePlayerStore((s) => s.playTrack);
@@ -50,6 +58,10 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [playlistTrack, setPlaylistTrack] = useState<Track | null>(null);
+  const [popular, setPopular] = useState<JamendoTrack[]>([]);
+  const [popularLoading, setPopularLoading] = useState(false);
+  const [importedJamendo, setImportedJamendo] = useState<Record<string, boolean>>({});
+  const [importMsg, setImportMsg] = useState<string | null>(null);
 
   const accent = getSkinAccent(activeSkin);
 
@@ -93,6 +105,57 @@ export default function HomeScreen() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  const loadPopular = useCallback(async () => {
+    if (!standalone) return;
+    setPopularLoading(true);
+    try {
+      setPopular(await localJamendo.popular(24));
+    } catch {
+      // offline — keep whatever we had
+    } finally {
+      setPopularLoading(false);
+    }
+  }, [standalone]);
+
+  useEffect(() => {
+    void loadPopular();
+  }, [loadPopular]);
+
+  useEffect(() => {
+    if (!standalone) return;
+    songsApi
+      .list({ limit: 5000 })
+      .then((list) => {
+        const map: Record<string, boolean> = {};
+        for (const t of list) if (t.jamendo_id) map[t.jamendo_id] = true;
+        setImportedJamendo(map);
+      })
+      .catch(() => undefined);
+  }, [standalone, featured, trending]);
+
+  const importJamendo = async (jt: JamendoTrack) => {
+    try {
+      await jamendoApi.importTrack({
+        jamendo_id: jt.id,
+        title: jt.name,
+        artist: jt.artist_name,
+        duration: jt.duration,
+        audio_url: jt.audio,
+        image_url: jt.image,
+        genre: jt.genre || "Jamendo",
+        album_name: jt.album_name,
+      });
+      setImportedJamendo((prev) => ({ ...prev, [jt.id]: true }));
+      setImportMsg("«" + jt.name + "» добавлен в библиотеку");
+      setTimeout(() => setImportMsg(null), 2500);
+      void loadAll();
+      void loadLibrary();
+    } catch (err) {
+      setImportMsg(extractApiError(err, "Не удалось добавить трек"));
+      setTimeout(() => setImportMsg(null), 3000);
+    }
+  };
 
   useEffect(() => {
     void loadJamendo(activeSkin?.name);
@@ -143,6 +206,7 @@ export default function HomeScreen() {
               setRefreshing(true);
               void loadAll();
               void loadJamendo(activeSkin?.name);
+              void loadPopular();
             }}
             tintColor={accent}
           />
@@ -155,6 +219,7 @@ export default function HomeScreen() {
         />
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
+        {importMsg ? <Text style={[styles.importMsg, { color: accent }]}>{importMsg}</Text> : null}
 
         {loading ? (
           <View style={styles.loader}>
@@ -162,9 +227,85 @@ export default function HomeScreen() {
           </View>
         ) : (
           <>
+            {standalone && featured.length === 0 && !loading ? (
+              <View style={styles.standaloneHint}>
+                <Ionicons name="cloud-download-outline" size={22} color={accent} />
+                <Text style={styles.standaloneHintText}>
+                  Автономный режим: библиотека пока пуста. Нажмите «+» на треке из Jamendo ниже, чтобы добавить его в свою библиотеку на телефоне.
+                </Text>
+              </View>
+            ) : null}
+
+            {standalone && playlists.length > 0 ? (
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Мои плейлисты</Text>
+                <FlatList
+                  data={playlists}
+                  keyExtractor={(item) => item.id}
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.carousel}
+                  renderItem={({ item }) => (
+                    <TrackCard
+                      title={item.name}
+                      subtitle={"Треков: " + (item.tracks?.length ?? 0)}
+                      imageUrl={item.image_url}
+                      onPress={() => router.push(("/playlist/" + item.id) as never)}
+                    />
+                  )}
+                />
+              </View>
+            ) : null}
+
+            {standalone ? (
+              <View style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.sectionTitle}>Популярное в Jamendo</Text>
+                    <Text style={styles.sectionSub}>Нажмите на трек, чтобы слушать • «+» — в библиотеку</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => void loadPopular()}
+                    disabled={popularLoading}
+                    style={[styles.rotateBtn, { borderColor: accent }]}
+                  >
+                    <Ionicons name="refresh" size={14} color={accent} />
+                    <Text style={[styles.rotateText, { color: accent }]}>Обновить</Text>
+                  </Pressable>
+                </View>
+                {popularLoading && popular.length === 0 ? (
+                  <ActivityIndicator color={accent} style={{ marginVertical: 16 }} />
+                ) : popular.length > 0 ? (
+                  <FlatList
+                    data={popular}
+                    keyExtractor={(item) => "popular-" + item.id}
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.carousel}
+                    renderItem={({ item }) => (
+                      <TrackCard
+                        title={item.name}
+                        subtitle={item.artist_name}
+                        imageUrl={item.image}
+                        badge="Jamendo"
+                        isActive={currentTrack?.id === "jamendo:" + item.id}
+                        onPress={() => void playJamendoTrack(item, popular)}
+                        onAdd={() => void importJamendo(item)}
+                        added={Boolean(importedJamendo[item.id])}
+                      />
+                    )}
+                  />
+                ) : (
+                  <Text style={styles.emptyText}>
+                    Jamendo недоступен — проверьте подключение к интернету.
+                  </Text>
+                )}
+              </View>
+            ) : null}
+
             {featured.length > 0 ? (
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Избранное</Text>
+                <Text style={styles.sectionTitle}>{standalone ? "Моя библиотека" : "Избранное"}</Text>
                 <FlatList
                   data={featured}
                   keyExtractor={(item) => item.id}
@@ -284,12 +425,16 @@ export default function HomeScreen() {
                       badge="Jamendo"
                       isActive={currentTrack?.id === `jamendo:${item.id}`}
                       onPress={() => void playJamendoTrack(item, visibleJamendo)}
+                      onAdd={standalone ? () => void importJamendo(item) : undefined}
+                      added={Boolean(importedJamendo[item.id])}
                     />
                   )}
                 />
               ) : (
                 <Text style={styles.emptyText}>
-                  Треки Jamendo пока недоступны (проверьте JAMENDO_CLIENT_ID на сервере).
+                  {standalone
+                    ? "Треки Jamendo пока недоступны — проверьте подключение к интернету."
+                    : "Треки Jamendo пока недоступны (проверьте JAMENDO_CLIENT_ID на сервере)."}
                 </Text>
               )}
             </View>
@@ -459,6 +604,29 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     paddingHorizontal: 12,
     marginBottom: 6,
+  },
+  importMsg: {
+    marginHorizontal: 16,
+    marginBottom: 10,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  standaloneHint: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginHorizontal: 16,
+    marginBottom: 18,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  standaloneHintText: {
+    flex: 1,
+    color: COLORS.textMuted,
+    fontSize: 13,
   },
   emptyText: {
     color: COLORS.textMuted,

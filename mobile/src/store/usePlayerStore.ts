@@ -8,8 +8,11 @@ import {
 import { create } from "zustand";
 import { getAccessTokenSync, getServerOrigin } from "../api/client";
 import { playerApi } from "../api/endpoints";
+import { isStandalone } from "../api/standalone";
 import type { JamendoTrack, Track } from "../types/api";
-import { resolveMediaUrl } from "../utils/format";
+import { bundledImageKey, resolveMediaUrl } from "../utils/format";
+import { Asset } from "expo-asset";
+import { BUNDLED_IMAGES } from "../data/bundledAssets";
 import type { AudioMetadata } from "expo-audio";
 
 export type RepeatMode = "off" | "all" | "one";
@@ -67,7 +70,17 @@ async function ensureAudioMode() {
 }
 
 function lockScreenMetadata(track: Track): AudioMetadata {
-  const artwork = resolveMediaUrl(track.image_url, getServerOrigin());
+  let artwork = resolveMediaUrl(track.image_url, getServerOrigin());
+  const bundledKey = bundledImageKey(track.image_url);
+  if (bundledKey) {
+    try {
+      // Bundled cover: hand the lock screen the local asset URI.
+      const asset = Asset.fromModule(BUNDLED_IMAGES[bundledKey]);
+      artwork = asset.localUri || asset.uri || artwork;
+    } catch {
+      // keep resolved url
+    }
+  }
   return {
     title: track.title,
     artist: track.artist,
@@ -208,7 +221,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       player.play();
       set({ isPlaying: true, isLoading: false });
 
-      if (getAccessTokenSync() && !track.id.startsWith("jamendo:")) {
+      if ((getAccessTokenSync() || isStandalone()) && !track.id.startsWith("jamendo:")) {
         playerApi.recordPlay(track.id).catch(() => {});
       }
     } catch (err) {

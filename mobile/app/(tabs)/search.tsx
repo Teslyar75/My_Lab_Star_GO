@@ -13,20 +13,23 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { searchApi } from "../../src/api/endpoints";
+import { jamendoApi, searchApi } from "../../src/api/endpoints";
+import { usePlayerStore } from "../../src/store/usePlayerStore";
 import { AddToPlaylistModal } from "../../src/components/AddToPlaylistModal";
 import { PageBanner } from "../../src/components/PageBanner";
 import { TrackCard } from "../../src/components/TrackCard";
 import { TrackRow } from "../../src/components/TrackRow";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { useSkinStore } from "../../src/store/useSkinStore";
-import type { SearchResponse, Track } from "../../src/types/api";
-import { extractApiError, resolveMediaUrl } from "../../src/utils/format";
+import type { JamendoTrack, SearchResponse, Track } from "../../src/types/api";
+import { extractApiError, getImageSource } from "../../src/utils/format";
 import { COLORS, getSkinAccent } from "../../src/utils/theme";
 
 export default function SearchScreen() {
   const router = useRouter();
   const serverOrigin = useAuthStore((s) => s.serverOrigin);
+  const standalone = useAuthStore((s) => s.appMode === "standalone");
+  const playJamendoTrack = usePlayerStore((s) => s.playJamendoTrack);
   const activeSkin = useSkinStore((s) => s.activeSkin);
   const accent = getSkinAccent(activeSkin);
 
@@ -35,6 +38,8 @@ export default function SearchScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [playlistTrack, setPlaylistTrack] = useState<Track | null>(null);
+  const [importedJamendo, setImportedJamendo] = useState<Record<string, boolean>>({});
+  const [importingId, setImportingId] = useState<string | null>(null);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -58,11 +63,33 @@ export default function SearchScreen() {
     return () => clearTimeout(timer);
   }, [query]);
 
+  const importJamendo = async (jt: JamendoTrack) => {
+    setImportingId(jt.id);
+    try {
+      await jamendoApi.importTrack({
+        jamendo_id: jt.id,
+        title: jt.name,
+        artist: jt.artist_name,
+        duration: jt.duration,
+        audio_url: jt.audio,
+        image_url: jt.image,
+        genre: jt.genre || "Jamendo",
+        album_name: jt.album_name,
+      });
+      setImportedJamendo((prev) => ({ ...prev, [jt.id]: true }));
+    } catch {
+      // ignore
+    } finally {
+      setImportingId(null);
+    }
+  };
+
   const hasAny =
     results &&
     (results.tracks.length > 0 ||
       results.albums.length > 0 ||
-      results.artists.length > 0);
+      results.artists.length > 0 ||
+      (results.jamendo?.length ?? 0) > 0);
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -99,7 +126,9 @@ export default function SearchScreen() {
             <Ionicons name="musical-notes-outline" size={44} color={COLORS.textDim} />
             <Text style={styles.emptyTitle}>Начните поиск</Text>
             <Text style={styles.emptySub}>
-              Найдём треки, альбомы и исполнителей в вашей медиатеке
+              {standalone
+                ? "Ищем в вашей библиотеке на телефоне и напрямую в Jamendo"
+                : "Найдём треки, альбомы и исполнителей в вашей медиатеке"}
             </Text>
           </View>
         ) : !hasAny ? (
@@ -120,14 +149,14 @@ export default function SearchScreen() {
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.carousel}
                   renderItem={({ item }) => {
-                    const uri = resolveMediaUrl(item.image_url, serverOrigin);
+                    const uri = getImageSource(item.image_url, serverOrigin);
                     return (
                       <Pressable
                         onPress={() => setQuery(item.name)}
                         style={styles.artistCard}
                       >
                         {uri ? (
-                          <Image source={{ uri }} style={styles.artistAvatar} />
+                          <Image source={uri} style={styles.artistAvatar} />
                         ) : (
                           <View style={[styles.artistAvatar, styles.avatarFallback]}>
                             <Ionicons name="person" size={28} color={COLORS.textMuted} />
@@ -167,7 +196,64 @@ export default function SearchScreen() {
               </View>
             ) : null}
 
+            {standalone && results.jamendo && results.jamendo.length > 0 ? (
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Найдено в Jamendo</Text>
+                <View style={styles.listBox}>
+                  {results.jamendo.map((jt) => {
+                    const uri = getImageSource(jt.image, serverOrigin);
+                    const added = Boolean(importedJamendo[jt.id]);
+                    return (
+                      <View key={"jamendo-" + jt.id} style={styles.jamendoRow}>
+                        <Pressable
+                          style={styles.jamendoMain}
+                          onPress={() => void playJamendoTrack(jt, results.jamendo)}
+                        >
+                          {uri ? (
+                            <Image source={uri} style={styles.jamendoCover} />
+                          ) : (
+                            <View style={[styles.jamendoCover, styles.avatarFallback]}>
+                              <Ionicons name="musical-notes" size={20} color={COLORS.textMuted} />
+                            </View>
+                          )}
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={styles.jamendoTitle} numberOfLines={1}>{jt.name}</Text>
+                            <Text style={styles.jamendoArtist} numberOfLines={1}>
+                              {jt.artist_name} • Jamendo
+                            </Text>
+                          </View>
+                          <Ionicons name="play-circle" size={24} color={accent} />
+                        </Pressable>
+                        <Pressable
+                          disabled={added || importingId === jt.id}
+                          onPress={() => void importJamendo(jt)}
+                          style={[styles.importBtn, { borderColor: added ? COLORS.border : accent }]}
+                        >
+                          {importingId === jt.id ? (
+                            <ActivityIndicator size="small" color={accent} />
+                          ) : (
+                            <>
+                              <Ionicons
+                                name={added ? "checkmark" : "add"}
+                                size={15}
+                                color={added ? COLORS.textMuted : accent}
+                              />
+                              <Text style={[styles.importBtnText, { color: added ? COLORS.textMuted : accent }]}>
+                                {added ? "В библиотеке" : "В библиотеку"}
+                              </Text>
+                            </>
+                          )}
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+
             {results.tracks.length > 0 ? (
+              <>
+                {standalone ? <Text style={styles.sectionTitle}>В моей библиотеке</Text> : null}
               <View style={styles.section}>
                 <Text style={styles.sectionTitle}>Треки</Text>
                 <View style={styles.listBox}>
@@ -181,6 +267,7 @@ export default function SearchScreen() {
                   ))}
                 </View>
               </View>
+              </>
             ) : null}
           </>
         )}
@@ -287,5 +374,50 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     fontSize: 11,
     marginTop: 2,
+  },
+  jamendoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    gap: 8,
+  },
+  jamendoMain: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minWidth: 0,
+  },
+  jamendoCover: {
+    width: 46,
+    height: 46,
+    borderRadius: 8,
+    backgroundColor: COLORS.surfaceElevated,
+  },
+  jamendoTitle: {
+    color: COLORS.text,
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  jamendoArtist: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  importBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    minWidth: 40,
+    justifyContent: "center",
+  },
+  importBtnText: {
+    fontSize: 11,
+    fontWeight: "700",
   },
 });
