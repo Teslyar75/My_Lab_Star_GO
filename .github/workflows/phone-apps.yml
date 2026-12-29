@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { app: radio, dir: radio, file: StarRadio.apk }
@@ -62,6 +63,8 @@ jobs:
 
   release:
     needs: apk
+    # Из других веток — только пробная сборка, без выпуска и страницы.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
