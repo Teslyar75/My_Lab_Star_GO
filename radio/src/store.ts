@@ -4,6 +4,7 @@ import { Platform } from "react-native";
 import { create } from "zustand";
 import { isEmbedded, onHostMessage, postToHost } from "./host";
 import { deviceLang, isLang, t, type Lang } from "./i18n";
+import { openLive, type Live } from "./liveMp3";
 import { nowPlaying } from "./nowPlaying";
 import { freshUrl, stationId, type Limits, type Station } from "./stations";
 import { isSkin, type SkinId } from "./themes";
@@ -55,6 +56,10 @@ type State = {
 };
 
 let player: AudioPlayer | null = null;
+let live: Live | null = null;
+let silence: ReturnType<typeof setTimeout> | null = null;
+/** Столько ждём первого звука: дальше станция не играет, а не «загружается». */
+const SILENCE_MS = 20_000;
 let sub: { remove: () => void } | null = null;
 let poll: ReturnType<typeof setInterval> | null = null;
 let seq = 0;
@@ -74,6 +79,10 @@ async function prepareAudio() {
 function drop() {
   if (poll) clearInterval(poll);
   poll = null;
+  if (silence) clearTimeout(silence);
+  silence = null;
+  live?.stop();
+  live = null;
   sub?.remove();
   sub = null;
   const old = player;
@@ -204,16 +213,30 @@ export const useRadio = create<State>((set, get) => {
       const [url] = await Promise.all([freshUrl(s), prepareAudio()]);
       if (mine !== seq) return;
       const use = LIMITS.httpsOnly && !url.startsWith("https://") ? s.url : url;
+      const source = Platform.OS === "web" ? await openLive(use) : null;
+      if (mine !== seq) {
+        source?.stop();
+        return;
+      }
+      live = source;
+      const fail = () => {
+        drop();
+        set({ playing: false, loading: false, error: t(get().lang, "errStream") });
+      };
       try {
-        const p = createAudioPlayer({ uri: use }, { updateInterval: 500 });
+        const p = createAudioPlayer({ uri: source?.uri ?? use }, { updateInterval: 500 });
         player = p;
+        if (Platform.OS === "web") silence = setTimeout(() => mine === seq && fail(), SILENCE_MS);
         p.volume = get().volume;
         sub = p.addListener("playbackStatusUpdate", (st) => {
           if (mine !== seq) return;
           if (st.error) {
-            drop();
-            set({ playing: false, loading: false, error: t(get().lang, "errStream") });
+            fail();
             return;
+          }
+          if (st.isLoaded && silence) {
+            clearTimeout(silence);
+            silence = null;
           }
           const loading = st.playing && (!st.isLoaded || st.isBuffering);
           if (loading !== get().loading) set({ loading });
@@ -226,7 +249,7 @@ export const useRadio = create<State>((set, get) => {
         set((x) => ({ recent: [s, ...x.recent.filter((r) => stationId(r) !== stationId(s))].slice(0, 20) }));
         save();
       } catch {
-        set({ playing: false, loading: false, error: t(get().lang, "errStream") });
+        fail();
       }
     },
 
