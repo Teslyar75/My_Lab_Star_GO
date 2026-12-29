@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import { PRESET_SKINS } from "../data/bundledAssets";
+import { keepWebFile, loadWebFiles } from "../utils/webFiles";
 import type {
   Album,
   BannerSlot,
@@ -62,6 +63,7 @@ async function load(): Promise<StandaloneData> {
   if (!loading) {
     loading = (async () => {
       let data = emptyData();
+      await loadWebFiles();
       try {
         const raw = await AsyncStorage.getItem(DATA_KEY);
         if (raw) {
@@ -109,6 +111,7 @@ export function mutate<T>(fn: (data: StandaloneData) => T | Promise<T>): Promise
  * survives cache cleanups. Returns a stable file:// URI (or the original URI).
  */
 export async function persistLocalFile(uri: string, nameHint = "file"): Promise<string> {
+  if (/^(blob|data):/i.test(uri)) return keepWebFile(uri, newId("media"));
   if (!uri || !/^(file|content):\/\//i.test(uri)) return uri;
   try {
     const base = FileSystem.documentDirectory;

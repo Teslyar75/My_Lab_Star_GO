@@ -2,13 +2,14 @@ import React, { useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import Slider from "@react-native-community/slider";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
@@ -44,6 +45,9 @@ export default function PlayerScreen() {
   const shuffle = usePlayerStore((s) => s.shuffle);
   const repeatMode = usePlayerStore((s) => s.repeatMode);
   const error = usePlayerStore((s) => s.error);
+  const volume = usePlayerStore((s) => s.volume);
+  const setVolume = usePlayerStore((s) => s.setVolume);
+  const standalone = useAuthStore((s) => s.appMode === "standalone");
 
   const togglePlayPause = usePlayerStore((s) => s.togglePlayPause);
   const next = usePlayerStore((s) => s.next);
@@ -93,7 +97,7 @@ export default function PlayerScreen() {
 
       <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
         <View style={styles.topBar}>
-          <Pressable onPress={() => router.back()} hitSlop={12} style={styles.topBtn}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Закрыть" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} hitSlop={12} style={styles.topBtn}>
             <Ionicons name="chevron-down" size={26} color={COLORS.text} />
           </Pressable>
           <View style={styles.topCenter}>
@@ -188,9 +192,11 @@ export default function PlayerScreen() {
                   {currentTrack.artist}
                 </Text>
               </View>
-              {user && !currentTrack.id.startsWith("jamendo:") ? (
+              {user && (standalone || !currentTrack.id.startsWith("jamendo:")) ? (
                 <Pressable
                   onPress={() => void toggleLike(currentTrack)}
+                  accessibilityRole="button"
+                  accessibilityLabel={liked ? "Убрать из любимых" : "В любимые"}
                   hitSlop={10}
                   style={styles.likeBtn}
                 >
@@ -203,7 +209,7 @@ export default function PlayerScreen() {
               ) : null}
             </View>
 
-            {error ? <Text style={styles.error}>{error}</Text> : null}
+            {error ? <Text style={styles.error}>Не удалось воспроизвести трек. Проверьте интернет или включите следующий.</Text> : null}
 
             <View style={styles.sliderWrap}>
               <Slider
@@ -233,7 +239,7 @@ export default function PlayerScreen() {
             </View>
 
             <View style={styles.controls}>
-              <Pressable onPress={toggleShuffle} hitSlop={10} style={styles.sideCtrl}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Вперемешку" onPress={toggleShuffle} hitSlop={10} style={styles.sideCtrl}>
                 <Ionicons
                   name="shuffle"
                   size={22}
@@ -241,12 +247,14 @@ export default function PlayerScreen() {
                 />
               </Pressable>
 
-              <Pressable onPress={() => void prev()} hitSlop={10} style={styles.sideCtrl}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Предыдущий трек" onPress={() => void prev()} hitSlop={10} style={styles.sideCtrl}>
                 <Ionicons name="play-skip-back" size={30} color={COLORS.text} />
               </Pressable>
 
               <Pressable
                 onPress={() => void togglePlayPause()}
+                accessibilityRole="button"
+                accessibilityLabel={isPlaying ? "Пауза" : "Слушать"}
                 style={[styles.playMainBtn, getThemedButtonStyle(activeSkin, "primary")]}
               >
                 {isLoading ? (
@@ -263,11 +271,11 @@ export default function PlayerScreen() {
                 )}
               </Pressable>
 
-              <Pressable onPress={() => void next(false)} hitSlop={10} style={styles.sideCtrl}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Следующий трек" onPress={() => void next(false)} hitSlop={10} style={styles.sideCtrl}>
                 <Ionicons name="play-skip-forward" size={30} color={COLORS.text} />
               </Pressable>
 
-              <Pressable onPress={cycleRepeat} hitSlop={10} style={styles.sideCtrl}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Повтор" onPress={cycleRepeat} hitSlop={10} style={styles.sideCtrl}>
                 <View style={styles.repeatWrap}>
                   <Ionicons
                     name="repeat"
@@ -280,6 +288,23 @@ export default function PlayerScreen() {
                 </View>
               </Pressable>
             </View>
+
+            {Platform.OS === "web" ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 18 }}>
+                <Ionicons name="volume-low" size={18} color={COLORS.textMuted} />
+                <Slider
+                  style={{ flex: 1, height: 32 }}
+                  minimumValue={0}
+                  maximumValue={1}
+                  value={volume}
+                  onValueChange={setVolume}
+                  minimumTrackTintColor={accent}
+                  maximumTrackTintColor="rgba(255,255,255,0.2)"
+                  thumbTintColor={accent}
+                />
+                <Ionicons name="volume-high" size={18} color={COLORS.textMuted} />
+              </View>
+            ) : null}
           </View>
         )}
       </SafeAreaView>

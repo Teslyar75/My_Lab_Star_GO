@@ -43,7 +43,10 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
         playerApi.history(50).catch(() => [] as HistoryItem[]),
       ]);
       const likedIds: Record<string, boolean> = {};
-      for (const t of likes) likedIds[t.id] = true;
+      for (const t of likes) {
+        likedIds[t.id] = true;
+        if (t.jamendo_id) likedIds[`jamendo:${t.jamendo_id}`] = true; // тот же трек в подборках Jamendo
+      }
       const savedAlbumIds: Record<string, boolean> = {};
       for (const a of albums) savedAlbumIds[a.id] = true;
 
@@ -85,6 +88,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       });
       try {
         await libraryApi.unlikeTrack(track.id);
+        if (track.jamendo_id) void get().loadLibrary();
       } catch {
         set((s) => ({
           likedIds: { ...s.likedIds, [track.id]: true },
@@ -98,6 +102,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       }));
       try {
         await libraryApi.likeTrack(track.id);
+        if (track.jamendo_id) void get().loadLibrary(); // трек Jamendo попал в библиотеку под своим номером
       } catch {
         set((s) => {
           const nextIds = { ...s.likedIds };

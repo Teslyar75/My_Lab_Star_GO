@@ -1,8 +1,8 @@
 import React, { useState, type ComponentProps } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,7 +11,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -21,6 +21,7 @@ import { SkinBannerEditorModal } from "../../src/components/SkinBannerEditorModa
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { useSkinStore } from "../../src/store/useSkinStore";
 import type { Skin } from "../../src/types/api";
+import { showAlert } from "../../src/utils/dialog";
 import { extractApiError, getImageSource } from "../../src/utils/format";
 import {
   BUTTON_STYLE_LABELS,
@@ -62,14 +63,14 @@ export default function SkinsScreen() {
     try {
       await activateSkin(skin.id, Boolean(user));
     } catch (err) {
-      Alert.alert("Ошибка", extractApiError(err, "Не удалось активировать скин"));
+      showAlert("Ошибка", extractApiError(err, "Не удалось активировать скин"));
     } finally {
       setActivatingId(null);
     }
   };
 
   const handleDeleteCustom = (skin: Skin) => {
-    Alert.alert(
+    showAlert(
       "Удалить скин?",
       `Скин «${skin.name}» будет удалён безвозвратно.`,
       [
@@ -82,7 +83,7 @@ export default function SkinsScreen() {
               await skinsApi.deleteCustom(skin.id);
               removeSkin(skin.id);
             } catch (err) {
-              Alert.alert("Ошибка", extractApiError(err, "Не удалось удалить скин"));
+              showAlert("Ошибка", extractApiError(err, "Не удалось удалить скин"));
             }
           },
         },
@@ -228,10 +229,13 @@ export default function SkinsScreen() {
             <Text style={styles.pageTitle}>Скины и темы</Text>
             <Text style={styles.pageSub}>
               {user
-                ? `Аккаунт: ${user.username}${appMode === "standalone" ? " • Автономный режим" : ""}`
+                ? appMode === "standalone" ? "Выберите оформление или создайте своё" : `Аккаунт: ${user.username}`
                 : "Гостевой режим — предпросмотр 15 тем"}
             </Text>
           </View>
+          {/* В окне программы и в браузере сервера нет: ни режим, ни выход не нужны. */}
+          {Platform.OS !== "web" ? (
+            <>
           <Pressable
             onPress={() => setShowSettings((v) => !v)}
             style={styles.headerIconBtn}
@@ -251,6 +255,8 @@ export default function SkinsScreen() {
               color={user ? COLORS.danger : accent}
             />
           </Pressable>
+            </>
+          ) : null}
         </View>
 
         {showSettings ? (

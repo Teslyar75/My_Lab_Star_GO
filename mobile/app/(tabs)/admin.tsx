@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -12,7 +11,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -29,6 +28,7 @@ import { useAuthStore } from "../../src/store/useAuthStore";
 import { usePlayerStore } from "../../src/store/usePlayerStore";
 import { useSkinStore } from "../../src/store/useSkinStore";
 import type { Album, JamendoTrack, Track } from "../../src/types/api";
+import { showAlert } from "../../src/utils/dialog";
 import { extractApiError, formatDuration, getImageSource } from "../../src/utils/format";
 import { COLORS, getSkinAccent } from "../../src/utils/theme";
 
@@ -49,6 +49,7 @@ function Cover({ url, icon }: { url?: string | null; icon: React.ComponentProps<
 export default function AdminScreen() {
   const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
+  const own = useAuthStore((s) => s.appMode === "standalone");
   const isAdmin = Boolean(user?.is_admin);
   const activeSkin = useSkinStore((s) => s.activeSkin);
   const accent = getSkinAccent(activeSkin);
@@ -279,7 +280,7 @@ export default function AdminScreen() {
   };
 
   const confirmDeleteTrack = (t: Track) => {
-    Alert.alert("Удалить трек?", `«${t.title}» — ${t.artist}`, [
+    showAlert("Удалить трек?", `«${t.title}» — ${t.artist}`, [
       { text: "Отмена", style: "cancel" },
       {
         text: "Удалить",
@@ -351,7 +352,7 @@ export default function AdminScreen() {
   };
 
   const confirmDeleteAlbum = (a: Album) => {
-    Alert.alert("Удалить альбом?", `«${a.title}» — ${a.artist}`, [
+    showAlert("Удалить альбом?", `«${a.title}» — ${a.artist}`, [
       { text: "Отмена", style: "cancel" },
       {
         text: "Удалить",
@@ -443,7 +444,7 @@ export default function AdminScreen() {
       >
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Админ-панель</Text>
+            <Text style={styles.title}>{own ? "Мои треки" : "Админ-панель"}</Text>
             <Text style={styles.subtitle}>
               Треки, альбомы, загрузка медиа и импорт из Jamendo.
             </Text>

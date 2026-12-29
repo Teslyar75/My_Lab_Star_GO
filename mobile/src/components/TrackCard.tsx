@@ -1,7 +1,8 @@
 import React from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useAuthStore } from "../store/useAuthStore";
+import { usePlayerStore } from "../store/usePlayerStore";
 import { useSkinStore } from "../store/useSkinStore";
 import { getImageSource } from "../utils/format";
 import { COLORS, getSkinAccent } from "../utils/theme";
@@ -32,10 +33,15 @@ export function TrackCard({
   const activeSkin = useSkinStore((s) => s.activeSkin);
   const accent = getSkinAccent(activeSkin);
   const uri = getImageSource(imageUrl, serverOrigin);
+  const playing = usePlayerStore((s) => isActive && s.isPlaying);
+  const toggle = usePlayerStore((s) => s.togglePlayPause);
 
   return (
     <Pressable
-      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}, ${subtitle}`}
+      // Повторное нажатие на играющий трек — пауза, а не запуск сначала.
+      onPress={isActive ? () => void toggle() : onPress}
       style={({ pressed }) => [
         styles.card,
         isActive && { borderColor: accent },
@@ -62,13 +68,15 @@ export function TrackCard({
               if (!added) onAdd();
             }}
             hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={added ? "В библиотеке" : "Добавить в библиотеку"}
             style={[styles.addFab, added && { backgroundColor: accent, borderColor: accent }]}
           >
             <Ionicons name={added ? "checkmark" : "add"} size={18} color={added ? "#09090e" : "#fff"} />
           </Pressable>
         ) : null}
         <View style={[styles.playFab, { backgroundColor: accent }]}>
-          <Ionicons name="play" size={16} color="#09090e" />
+          <Ionicons name={playing ? "pause" : "play"} size={16} color="#09090e" />
         </View>
       </View>
       <Text

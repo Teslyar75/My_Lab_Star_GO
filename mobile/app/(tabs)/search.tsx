@@ -10,18 +10,20 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { jamendoApi, searchApi } from "../../src/api/endpoints";
 import { usePlayerStore } from "../../src/store/usePlayerStore";
 import { AddToPlaylistModal } from "../../src/components/AddToPlaylistModal";
+import { JamendoNotice } from "../../src/components/JamendoAccessModal";
 import { PageBanner } from "../../src/components/PageBanner";
 import { TrackCard } from "../../src/components/TrackCard";
 import { TrackRow } from "../../src/components/TrackRow";
 import { useAuthStore } from "../../src/store/useAuthStore";
 import { useSkinStore } from "../../src/store/useSkinStore";
 import type { JamendoTrack, SearchResponse, Track } from "../../src/types/api";
+import { showAlert } from "../../src/utils/dialog";
 import { extractApiError, getImageSource } from "../../src/utils/format";
 import { COLORS, getSkinAccent } from "../../src/utils/theme";
 
@@ -50,17 +52,21 @@ export default function SearchScreen() {
       return;
     }
 
+    let stale = false; // ответ на прежний запрос не затирает новый
     const timer = setTimeout(() => {
       setLoading(true);
       setError(null);
       searchApi
         .search(trimmed)
-        .then((res) => setResults(res))
-        .catch((err) => setError(extractApiError(err, "Ошибка поиска")))
-        .finally(() => setLoading(false));
+        .then((res) => !stale && setResults(res))
+        .catch((err) => !stale && setError(extractApiError(err, "Ошибка поиска")))
+        .finally(() => !stale && setLoading(false));
     }, 350);
 
-    return () => clearTimeout(timer);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
   }, [query]);
 
   const importJamendo = async (jt: JamendoTrack) => {
@@ -77,8 +83,8 @@ export default function SearchScreen() {
         album_name: jt.album_name,
       });
       setImportedJamendo((prev) => ({ ...prev, [jt.id]: true }));
-    } catch {
-      // ignore
+    } catch (err) {
+      showAlert("Не удалось добавить трек", extractApiError(err, ""));
     } finally {
       setImportingId(null);
     }
@@ -105,7 +111,7 @@ export default function SearchScreen() {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Введите название трека, альбома или артиста..."
+            placeholder="Трек, альбом или исполнитель"
             placeholderTextColor={COLORS.textDim}
             style={styles.searchInput}
             returnKeyType="search"
@@ -117,6 +123,8 @@ export default function SearchScreen() {
           ) : null}
         </View>
 
+        {standalone && query.trim() ? <JamendoNotice /> : null}
+
         {loading ? (
           <ActivityIndicator size="large" color={accent} style={{ marginTop: 32 }} />
         ) : error ? (
@@ -127,7 +135,7 @@ export default function SearchScreen() {
             <Text style={styles.emptyTitle}>Начните поиск</Text>
             <Text style={styles.emptySub}>
               {standalone
-                ? "Ищем в вашей библиотеке на телефоне и напрямую в Jamendo"
+                ? "Ищем в вашей библиотеке и в Jamendo"
                 : "Найдём треки, альбомы и исполнителей в вашей медиатеке"}
             </Text>
           </View>
@@ -252,10 +260,8 @@ export default function SearchScreen() {
             ) : null}
 
             {results.tracks.length > 0 ? (
-              <>
-                {standalone ? <Text style={styles.sectionTitle}>В моей библиотеке</Text> : null}
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Треки</Text>
+                <Text style={styles.sectionTitle}>{standalone ? "В моей библиотеке" : "Треки"}</Text>
                 <View style={styles.listBox}>
                   {results.tracks.map((track) => (
                     <TrackRow
@@ -267,7 +273,6 @@ export default function SearchScreen() {
                   ))}
                 </View>
               </View>
-              </>
             ) : null}
           </>
         )}

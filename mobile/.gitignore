@@ -18,3 +18,4 @@ yarn-error.*
 .DS_Store
 android/
 ios/
+dist-module/

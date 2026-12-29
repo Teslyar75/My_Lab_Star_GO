@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { create } from "zustand";
 import {
   clearTokens,
@@ -37,6 +38,8 @@ interface AuthState {
   enterGuestMode: () => void;
   logout: () => Promise<void>;
   clearError: () => void;
+  /** Позывной пилота Star Typing, в который встроен модуль. */
+  setPilotName: (name: string) => void;
   /** Sign in locally as the admin without any network call to the PC. */
   enterStandaloneMode: () => Promise<void>;
   /** Switch between "Автономный (без ПК)" and "Домашний сервер (ПК)". */
@@ -59,6 +62,13 @@ export const useAuthStore = create<AuthState>((set) => {
 
     bootstrap: async () => {
       set({ isLoading: true, error: null });
+      // Модуль в Star Typing и веб-версия для телефона: без сервера и без экрана входа.
+      if (Platform.OS === "web") {
+        await setAppMode("standalone");
+        await setStandaloneSession(true);
+        set({ user: { ...LOCAL_ADMIN_USER }, isGuest: false, appMode: "standalone", isInitialized: true, isLoading: false });
+        return;
+      }
       try {
         const { serverOrigin, accessToken } = await initClientStorage();
         const mode = await initAppMode();
@@ -174,5 +184,8 @@ export const useAuthStore = create<AuthState>((set) => {
     },
 
     clearError: () => set({ error: null }),
+
+    setPilotName: (name) =>
+      set((s) => (s.user ? { user: { ...s.user, username: name || LOCAL_ADMIN_USER.username } } : {})),
   };
 });

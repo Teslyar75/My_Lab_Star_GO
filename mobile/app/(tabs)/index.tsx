@@ -9,13 +9,15 @@ import {
   Text,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { jamendoApi, recommendationsApi, songsApi } from "../../src/api/endpoints";
 import { localJamendo } from "../../src/api/standaloneApi";
 import { useLibraryStore } from "../../src/store/useLibraryStore";
 import { AddToPlaylistModal } from "../../src/components/AddToPlaylistModal";
+import { JamendoNotice } from "../../src/components/JamendoAccessModal";
+import { useJamendoAccess } from "../../src/api/jamendoKey";
 import { PageBanner } from "../../src/components/PageBanner";
 import { TrackCard } from "../../src/components/TrackCard";
 import { TrackRow } from "../../src/components/TrackRow";
@@ -64,6 +66,8 @@ export default function HomeScreen() {
   const [importMsg, setImportMsg] = useState<string | null>(null);
 
   const accent = getSkinAccent(activeSkin);
+  const jamendoProblem = useJamendoAccess((s) => s.problem);
+  const ownKey = useJamendoAccess((s) => s.own);
 
   const loadJamendo = useCallback(async (skinName?: string) => {
     setJamendoLoading(true);
@@ -118,9 +122,10 @@ export default function HomeScreen() {
     }
   }, [standalone]);
 
+  // Подключили или убрали свой ключ Jamendo — полки загружаются заново.
   useEffect(() => {
     void loadPopular();
-  }, [loadPopular]);
+  }, [loadPopular, ownKey]);
 
   useEffect(() => {
     if (!standalone) return;
@@ -159,7 +164,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     void loadJamendo(activeSkin?.name);
-  }, [activeSkin?.name, loadJamendo]);
+  }, [activeSkin?.name, loadJamendo, ownKey]);
 
   const handleSelectGenre = async (genre: string) => {
     if (selectedGenre === genre) {
@@ -179,19 +184,24 @@ export default function HomeScreen() {
     }
   };
 
+  // Не показываем одно и то же в двух полках подряд.
+  const shown = new Set(popular.map((t) => t.id));
+  const fresh = jamendoPool.filter((t) => !shown.has(t.id));
+  const discover = fresh.length >= JAMENDO_BATCH ? fresh : jamendoPool;
+
   const handleRotateJamendo = () => {
-    if (jamendoPool.length <= JAMENDO_BATCH) {
+    if (discover.length <= JAMENDO_BATCH) {
       void loadJamendo(activeSkin?.name);
       return;
     }
-    setJamendoOffset((prev) => (prev + JAMENDO_BATCH) % jamendoPool.length);
+    setJamendoOffset((prev) => (prev + JAMENDO_BATCH) % discover.length);
   };
 
   const visibleJamendo: JamendoTrack[] = [];
-  if (jamendoPool.length > 0) {
-    const count = Math.min(JAMENDO_BATCH, jamendoPool.length);
+  if (discover.length > 0) {
+    const count = Math.min(JAMENDO_BATCH, discover.length);
     for (let i = 0; i < count; i++) {
-      visibleJamendo.push(jamendoPool[(jamendoOffset + i) % jamendoPool.length]);
+      visibleJamendo.push(discover[(jamendoOffset + i) % discover.length]);
     }
   }
 
@@ -221,6 +231,8 @@ export default function HomeScreen() {
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {importMsg ? <Text style={[styles.importMsg, { color: accent }]}>{importMsg}</Text> : null}
 
+        {standalone ? <JamendoNotice /> : null}
+
         {loading ? (
           <View style={styles.loader}>
             <ActivityIndicator size="large" color={accent} />
@@ -231,7 +243,7 @@ export default function HomeScreen() {
               <View style={styles.standaloneHint}>
                 <Ionicons name="cloud-download-outline" size={22} color={accent} />
                 <Text style={styles.standaloneHintText}>
-                  Автономный режим: библиотека пока пуста. Нажмите «+» на треке из Jamendo ниже, чтобы добавить его в свою библиотеку на телефоне.
+                  Библиотека пока пуста. Нажмите «+» на треке ниже, чтобы добавить его к себе.
                 </Text>
               </View>
             ) : null}
@@ -261,7 +273,7 @@ export default function HomeScreen() {
               <View style={styles.section}>
                 <View style={styles.sectionHeader}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.sectionTitle}>Популярное в Jamendo</Text>
+                    <Text style={styles.headTitle}>Популярное в Jamendo</Text>
                     <Text style={styles.sectionSub}>Нажмите на трек, чтобы слушать • «+» — в библиотеку</Text>
                   </View>
                   <Pressable
@@ -297,7 +309,7 @@ export default function HomeScreen() {
                   />
                 ) : (
                   <Text style={styles.emptyText}>
-                    Jamendo недоступен — проверьте подключение к интернету.
+                    {jamendoProblem ? "Музыка появится, когда Jamendo снова даст доступ." : "Jamendo недоступен — проверьте подключение к интернету."}
                   </Text>
                 )}
               </View>
@@ -389,7 +401,7 @@ export default function HomeScreen() {
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.sectionTitle}>Открытия Jamendo</Text>
+                  <Text style={styles.headTitle}>Открытия Jamendo</Text>
                   {jamendoTags ? (
                     <Text style={styles.sectionSub} numberOfLines={1}>
                       Под настроение темы: {jamendoTags}
@@ -494,6 +506,19 @@ export default function HomeScreen() {
                 ) : null}
               </View>
             ) : null}
+            {standalone ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => useJamendoAccess.getState().show(true)}
+                style={styles.standaloneHint}
+              >
+                <Ionicons name="key-outline" size={20} color={accent} />
+                <Text style={styles.standaloneHintText}>
+                  {ownKey ? "Jamendo: подключён ваш ключ" : "Свой доступ к Jamendo: договор напрямую и свой лимит"}
+                </Text>
+                <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+              </Pressable>
+            ) : null}
           </>
         )}
       </ScrollView>
@@ -542,11 +567,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     marginBottom: 10,
   },
+  headTitle: {
+    color: COLORS.text,
+    fontSize: 19,
+    fontWeight: "800",
+  },
   sectionSub: {
     color: COLORS.textMuted,
     fontSize: 12,
-    paddingHorizontal: 16,
-    marginTop: -6,
+    marginTop: 2,
   },
   carousel: {
     paddingHorizontal: 16,

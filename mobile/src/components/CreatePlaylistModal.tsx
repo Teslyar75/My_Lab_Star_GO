@@ -9,7 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLibraryStore } from "../store/useLibraryStore";
 import { useSkinStore } from "../store/useSkinStore";
 import { extractApiError } from "../utils/format";

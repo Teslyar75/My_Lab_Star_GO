@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -9,7 +8,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { playlistsApi } from "../../src/api/endpoints";
@@ -20,6 +19,7 @@ import { useLibraryStore } from "../../src/store/useLibraryStore";
 import { usePlayerStore } from "../../src/store/usePlayerStore";
 import { useSkinStore } from "../../src/store/useSkinStore";
 import type { Playlist, Track } from "../../src/types/api";
+import { showAlert } from "../../src/utils/dialog";
 import { extractApiError, getImageSource } from "../../src/utils/format";
 import {
   COLORS,
@@ -63,7 +63,7 @@ export default function PlaylistDetailScreen() {
 
   const handleRemoveTrack = (track: Track) => {
     if (!playlist) return;
-    Alert.alert(
+    showAlert(
       "Убрать трек?",
       `Удалить «${track.title}» из плейлиста «${playlist.name}»?`,
       [
@@ -83,7 +83,7 @@ export default function PlaylistDetailScreen() {
                   : prev
               );
             } catch (err) {
-              Alert.alert("Ошибка", extractApiError(err, "Не удалось убрать трек"));
+              showAlert("Ошибка", extractApiError(err, "Не удалось убрать трек"));
             }
           },
         },
@@ -93,7 +93,7 @@ export default function PlaylistDetailScreen() {
 
   const handleDeletePlaylist = () => {
     if (!playlist) return;
-    Alert.alert(
+    showAlert(
       "Удалить плейлист?",
       `Плейлист «${playlist.name}» будет удалён безвозвратно.`,
       [
@@ -106,7 +106,7 @@ export default function PlaylistDetailScreen() {
               await deletePlaylistFromStore(playlist.id);
               router.back();
             } catch (err) {
-              Alert.alert("Ошибка", extractApiError(err, "Не удалось удалить плейлист"));
+              showAlert("Ошибка", extractApiError(err, "Не удалось удалить плейлист"));
             }
           },
         },
