@@ -3,8 +3,11 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { onHostMessage, postToHost } from "../src/integration/host";
+import { JamendoAccessModal } from "../src/components/JamendoAccessModal";
 import { useAuthStore } from "../src/store/useAuthStore";
 import { useLibraryStore } from "../src/store/useLibraryStore";
+import { usePlayerStore } from "../src/store/usePlayerStore";
 import { useSkinStore } from "../src/store/useSkinStore";
 import { COLORS, getSkinAccent } from "../src/utils/theme";
 
@@ -26,6 +29,17 @@ export default function RootLayout() {
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
+
+  // Встроен в Star Typing: имя пилота и «замолчи», когда заиграло радио программы.
+  useEffect(() => {
+    if (!isInitialized) return;
+    const off = onHostMessage((m) => {
+      if (m.type === "context") useAuthStore.getState().setPilotName(String(m.callsign ?? ""));
+      if (m.type === "pause" && usePlayerStore.getState().isPlaying) void usePlayerStore.getState().togglePlayPause();
+    });
+    postToHost("ready");
+    return off;
+  }, [isInitialized]);
 
   useEffect(() => {
     if (!isInitialized) return;
@@ -84,6 +98,7 @@ export default function RootLayout() {
           }}
         />
       </Stack>
+      <JamendoAccessModal />
     </SafeAreaProvider>
   );
 }

@@ -1,7 +1,8 @@
 import axios from "axios";
 import type { JamendoTrack } from "../types/api";
+import { decodeEntities } from "../utils/text";
+import { jamendoClientId, PROBLEM_TEXT, problemOf, useJamendoAccess, type JamendoProblem } from "./jamendoKey";
 
-export const JAMENDO_CLIENT_ID = process.env.EXPO_PUBLIC_JAMENDO_CLIENT_ID || "8fcd3124";
 const JAMENDO_TRACKS_URL = "https://api.jamendo.com/v3.0/tracks/";
 
 interface JamendoApiTrack {
@@ -24,7 +25,7 @@ interface JamendoApiTrack {
 }
 
 interface JamendoApiResponse {
-  headers?: { status?: string; error_message?: string; results_count?: number };
+  headers?: { status?: string; code?: number; error_message?: string; results_count?: number };
   results?: JamendoApiTrack[];
 }
 
@@ -40,9 +41,9 @@ export function normalizeJamendoTrack(t: JamendoApiTrack): JamendoDirectTrack {
   const audio = t.audio || t.audiodownload || "";
   return {
     id: String(t.id),
-    name: t.name,
-    artist_name: t.artist_name,
-    album_name: t.album_name || "",
+    name: decodeEntities(t.name),
+    artist_name: decodeEntities(t.artist_name),
+    album_name: decodeEntities(t.album_name || ""),
     duration: Number(t.duration) || 0,
     audio,
     image,
@@ -66,8 +67,13 @@ export async function searchJamendoDirect(params: {
   const query = (params.query || "").trim();
   const tags = (params.tags || "").trim();
   const limit = Math.max(1, Math.min(params.limit ?? 20, 200));
+  const clientId = await jamendoClientId();
+  if (!clientId) {
+    useJamendoAccess.setState({ problem: "missing" });
+    throw new Error(PROBLEM_TEXT.missing);
+  }
   const search = new URLSearchParams();
-  search.set("client_id", JAMENDO_CLIENT_ID);
+  search.set("client_id", clientId);
   search.set("format", "json");
   search.set("limit", String(limit));
   if (params.offset) search.set("offset", String(params.offset));
@@ -91,9 +97,28 @@ export async function searchJamendoDirect(params: {
     timeout: 20000,
   });
   if (data?.headers?.status && data.headers.status !== "success") {
+    const problem = problemOf(Number(data.headers.code));
+    if (problem) {
+      useJamendoAccess.setState({ problem });
+      throw new Error(PROBLEM_TEXT[problem]);
+    }
     throw new Error(data.headers.error_message || "Jamendo вернул ошибку");
   }
+  if (useJamendoAccess.getState().problem) useJamendoAccess.setState({ problem: "" });
   return (data?.results || [])
     .map(normalizeJamendoTrack)
     .filter((t) => Boolean(t.audio));
+}
+
+/** Ключ слушателя: пустая строка — работает, иначе причина отказа. */
+export async function checkJamendoKey(id: string): Promise<JamendoProblem | "network"> {
+  try {
+    const { data } = await axios.get<JamendoApiResponse>(JAMENDO_TRACKS_URL, {
+      params: { client_id: id, format: "json", limit: 1 },
+      timeout: 15000,
+    });
+    return data?.headers?.status === "success" ? "" : problemOf(Number(data?.headers?.code)) || "invalid";
+  } catch {
+    return "network";
+  }
 }

@@ -5,10 +5,13 @@ import {
   type AudioPlayer,
   type AudioStatus,
 } from "expo-audio";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { getAccessTokenSync, getServerOrigin } from "../api/client";
 import { playerApi } from "../api/endpoints";
 import { isStandalone } from "../api/standalone";
+import { postToHost } from "../integration/host";
+import { useLibraryStore } from "./useLibraryStore";
 import type { JamendoTrack, Track } from "../types/api";
 import { bundledImageKey, resolveMediaUrl } from "../utils/format";
 import { Asset } from "expo-asset";
@@ -39,6 +42,9 @@ interface PlayerState {
   cycleRepeat: () => void;
   playFromQueue: (index: number) => Promise<void>;
   stopAndClear: () => Promise<void>;
+  /** Громкость в окне программы и в браузере; на телефоне — кнопками телефона. */
+  volume: number;
+  setVolume: (v: number) => void;
 }
 
 let activePlayer: AudioPlayer | null = null;
@@ -155,9 +161,12 @@ export function jamendoToTrack(jt: JamendoTrack): Track {
   };
 }
 
+const VOLUME_KEY = "lobstars_volume";
+
 export const usePlayerStore = create<PlayerState>((set, get) => {
   const loadAndPlayTrack = async (track: Track) => {
     const seq = ++loadSequence;
+    postToHost("playing"); // программа остановит своё радио
     set({
       currentTrack: track,
       isLoading: true,
@@ -215,14 +224,18 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         return;
       }
 
+      player.volume = get().volume;
       activePlayer = player;
       activeSubscription = subscription;
       activateLockScreen(player, track);
       player.play();
       set({ isPlaying: true, isLoading: false });
 
-      if ((getAccessTokenSync() || isStandalone()) && !track.id.startsWith("jamendo:")) {
-        playerApi.recordPlay(track.id).catch(() => {});
+      if (isStandalone() || (getAccessTokenSync() && !track.id.startsWith("jamendo:"))) {
+        playerApi
+          .recordPlay(track.id)
+          .then(() => useLibraryStore.getState().refreshHistory())
+          .catch(() => {});
       }
     } catch (err) {
       if (seq === loadSequence) {
@@ -246,6 +259,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     shuffle: false,
     repeatMode: "off",
     error: null,
+    volume: 1,
+
+    setVolume: (v) => {
+      const volume = Math.max(0, Math.min(1, v));
+      if (activePlayer) activePlayer.volume = volume;
+      set({ volume });
+      void AsyncStorage.setItem(VOLUME_KEY, String(volume)).catch(() => undefined);
+    },
 
     playTrack: async (track: Track, queue?: Track[]) => {
       const nextQueue = queue && queue.length > 0 ? queue : [track];
@@ -276,6 +297,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           activePlayer.pause();
           set({ isPlaying: false });
         } else {
+          postToHost("playing");
           activePlayer.play();
           set({ isPlaying: true });
         }
@@ -384,3 +406,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
   };
 });
+
+void AsyncStorage.getItem(VOLUME_KEY)
+  .then((v) => {
+    if (v !== null && Number.isFinite(Number(v))) usePlayerStore.setState({ volume: Math.max(0, Math.min(1, Number(v))) });
+  })
+  .catch(() => undefined);

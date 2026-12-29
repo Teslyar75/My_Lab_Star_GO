@@ -1,6 +1,6 @@
 import React from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useAuthStore } from "../store/useAuthStore";
 import { useLibraryStore } from "../store/useLibraryStore";
 import { usePlayerStore } from "../store/usePlayerStore";
@@ -27,6 +27,7 @@ export function TrackRow({
   onRemove,
 }: TrackRowProps) {
   const user = useAuthStore((s) => s.user);
+  const standalone = useAuthStore((s) => s.appMode === "standalone");
   const serverOrigin = useAuthStore((s) => s.serverOrigin);
   const activeSkin = useSkinStore((s) => s.activeSkin);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -36,6 +37,7 @@ export function TrackRow({
   const liked = useLibraryStore((s) => Boolean(s.likedIds[track.id]));
   const toggleLike = useLibraryStore((s) => s.toggleLike);
 
+  const jamendo = track.id.startsWith("jamendo:") && !standalone;
   const isCurrent = currentTrack?.id === track.id;
   const accent = getSkinAccent(activeSkin);
   const coverUri = getImageSource(track.image_url, serverOrigin);
@@ -97,9 +99,11 @@ export function TrackRow({
 
       <Text style={styles.duration}>{formatDuration(track.duration)}</Text>
 
-      {showLike && user && !track.id.startsWith("jamendo:") ? (
+      {showLike && user && !jamendo ? (
         <Pressable
           onPress={() => void toggleLike(track)}
+          accessibilityRole="button"
+          accessibilityLabel={liked ? "Убрать из любимых" : "В любимые"}
           hitSlop={8}
           style={styles.iconBtn}
         >
@@ -111,9 +115,11 @@ export function TrackRow({
         </Pressable>
       ) : null}
 
-      {onAddToPlaylist && user && !track.id.startsWith("jamendo:") ? (
+      {onAddToPlaylist && user && !jamendo ? (
         <Pressable
           onPress={() => onAddToPlaylist(track)}
+          accessibilityRole="button"
+          accessibilityLabel="Добавить в плейлист"
           hitSlop={8}
           style={styles.iconBtn}
         >
@@ -124,6 +130,8 @@ export function TrackRow({
       {onRemove ? (
         <Pressable
           onPress={() => onRemove(track)}
+          accessibilityRole="button"
+          accessibilityLabel="Убрать"
           hitSlop={8}
           style={styles.iconBtn}
         >

@@ -15,7 +15,8 @@
 ### Windows (в один клик)
 Запустите двойным кликом `run-local.bat` или в PowerShell:
 ```powershell
-.un-local.ps1
+.
+un-local.ps1
 ```
 Скрипт автоматически создаст файл базы `.datamy_lab_star.db`, применит миграции (включая 15 пресетных тем), загрузит демо-данные (`test@example.com` / `test123`, 4 альбома, 18 треков, плейлист «My Favorite Songs») и поднимет сервер на `http://localhost:8080`.
 
@@ -79,3 +80,23 @@ go test -v -race ./...
 # Сборка автономного Windows .exe без CGO:
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o my-lab-star-api.exe ./cmd/api
 ```
+
+## Мобильное радио, читалка, модули Star Typing и приложения для телефона
+
+| Папка | Что это |
+|---|---|
+| `mobile/` | проигрыватель LobStars: приложение и модуль «Радиорубки» Star Typing |
+| `radio/` | мобильное радио Star Typing: приложение и модуль |
+| `reader/` | мобильная читалка со скорочтением: приложение и модуль |
+| `phone/` | страница установки на телефон |
+
+- `./build-modules.sh <папка>` собирает `radio-module`, `player-module` и `reader-module` для Star Typing (десктоп, сайт, GO).
+- `.github/workflows/phone-apps.yml` собирает четыре APK (радио, проигрыватель, читалка, MyLingoStar) в выпуск `phone-apps` и публикует страницу установки. Нужно один раз включить *Settings → Pages → Source: GitHub Actions*.
+- Переменная репозитория `STAR_TYPING_URL` — адрес сервера Star Typing для приложения языков. Без неё адрес вводят на экране входа.
+- APK подписаны стандартным ключом шаблона Expo: для магазинов приложений нужен свой ключ.
+
+### Ключ Jamendo
+
+Слушатель может подключить свой Client ID: «Главная» → «Свой доступ к Jamendo». Общий ключ — запасной; сборка с пустым
+`EXPO_PUBLIC_JAMENDO_CLIENT_ID` требует свой. По [условиям Jamendo](https://devportal.jamendo.com/api_terms_of_use) API бесплатен
+только для некоммерческого использования.

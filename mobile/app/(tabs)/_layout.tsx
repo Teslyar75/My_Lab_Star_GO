@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MiniPlayer } from "../../src/components/MiniPlayer";
@@ -18,10 +18,14 @@ const TAB_META: Record<string, { label: string; icon: IconName; activeIcon: Icon
   admin: { label: "Админка", icon: "shield-checkmark-outline", activeIcon: "shield-checkmark" },
 };
 
+const MY_TRACKS: (typeof TAB_META)[string] = { label: "Мои треки", icon: "musical-notes-outline", activeIcon: "musical-notes" };
+
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const activeSkin = useSkinStore((s) => s.activeSkin);
   const accent = getSkinAccent(activeSkin);
+  // Без сервера «админка» — это просто свои треки и альбомы.
+  const own = useAuthStore((s) => s.appMode === "standalone");
   const isAdmin = useAuthStore((s) => Boolean(s.user?.is_admin));
 
   return (
@@ -40,7 +44,7 @@ export default function TabsLayout() {
             ]}
           >
             {state.routes.map((route, idx) => {
-              const meta = TAB_META[route.name];
+              const meta = own && route.name === "admin" ? MY_TRACKS : TAB_META[route.name];
               if (!meta) return null;
               // The admin tab is only shown to administrators.
               if (route.name === "admin" && !isAdmin) return null;
@@ -48,6 +52,8 @@ export default function TabsLayout() {
               return (
                 <Pressable
                   key={route.key}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: isFocused }}
                   onPress={() => {
                     const event = emitter.emit({
                       type: "tabPress",

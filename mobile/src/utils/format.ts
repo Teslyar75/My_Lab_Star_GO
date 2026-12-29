@@ -1,6 +1,7 @@
 import axios from "axios";
 import type { ImageSourcePropType } from "react-native";
 import { BUNDLED_IMAGES } from "../data/bundledAssets";
+import { isWebFile, webFileUrl } from "./webFiles";
 
 export function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
@@ -34,9 +35,11 @@ export function resolveMediaUrl(
   if (!url) return null;
   const trimmed = url.trim();
   if (!trimmed) return null;
+  if (isWebFile(trimmed)) return webFileUrl(trimmed);
   if (
     /^https?:\/\//i.test(trimmed) ||
     trimmed.startsWith("data:") ||
+    trimmed.startsWith("blob:") ||
     trimmed.startsWith("file://") ||
     trimmed.startsWith("content://") ||
     trimmed.startsWith("asset://")

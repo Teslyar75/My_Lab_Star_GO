@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -12,7 +11,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -29,8 +28,13 @@ import { useAuthStore } from "../../src/store/useAuthStore";
 import { usePlayerStore } from "../../src/store/usePlayerStore";
 import { useSkinStore } from "../../src/store/useSkinStore";
 import type { Album, JamendoTrack, Track } from "../../src/types/api";
+import { isWebFile } from "../../src/utils/webFiles";
+import { showAlert } from "../../src/utils/dialog";
 import { extractApiError, formatDuration, getImageSource } from "../../src/utils/format";
 import { COLORS, getSkinAccent } from "../../src/utils/theme";
+
+/** Адрес своего файла в памяти браузера человеку ничего не говорит. */
+const shownUrl = (url: string) => (isWebFile(url) ? "Файл загружен" : url);
 
 type AdminTab = "tracks" | "albums" | "jamendo";
 
@@ -49,6 +53,7 @@ function Cover({ url, icon }: { url?: string | null; icon: React.ComponentProps<
 export default function AdminScreen() {
   const insets = useSafeAreaInsets();
   const user = useAuthStore((s) => s.user);
+  const own = useAuthStore((s) => s.appMode === "standalone");
   const isAdmin = Boolean(user?.is_admin);
   const activeSkin = useSkinStore((s) => s.activeSkin);
   const accent = getSkinAccent(activeSkin);
@@ -279,7 +284,7 @@ export default function AdminScreen() {
   };
 
   const confirmDeleteTrack = (t: Track) => {
-    Alert.alert("Удалить трек?", `«${t.title}» — ${t.artist}`, [
+    showAlert("Удалить трек?", `«${t.title}» — ${t.artist}`, [
       { text: "Отмена", style: "cancel" },
       {
         text: "Удалить",
@@ -351,7 +356,7 @@ export default function AdminScreen() {
   };
 
   const confirmDeleteAlbum = (a: Album) => {
-    Alert.alert("Удалить альбом?", `«${a.title}» — ${a.artist}`, [
+    showAlert("Удалить альбом?", `«${a.title}» — ${a.artist}`, [
       { text: "Отмена", style: "cancel" },
       {
         text: "Удалить",
@@ -443,7 +448,7 @@ export default function AdminScreen() {
       >
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Админ-панель</Text>
+            <Text style={styles.title}>{own ? "Мои треки" : "Админ-панель"}</Text>
             <Text style={styles.subtitle}>
               Треки, альбомы, загрузка медиа и импорт из Jamendo.
             </Text>
@@ -554,8 +559,8 @@ export default function AdminScreen() {
                 <Text style={styles.label}>Аудио</Text>
                 <TextInput
                   {...inputProps}
-                  value={tFileUrl}
-                  onChangeText={setTFileUrl}
+                  value={shownUrl(tFileUrl)}
+                  onChangeText={(v) => setTFileUrl(v.startsWith("Файл загруже") ? "" : v)}
                   placeholder="Ссылка на аудио (/media/... или https://...)"
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -579,8 +584,8 @@ export default function AdminScreen() {
                   <TextInput
                     {...inputProps}
                     style={[styles.input, { flex: 1 }]}
-                    value={tImageUrl}
-                    onChangeText={setTImageUrl}
+                    value={shownUrl(tImageUrl)}
+                    onChangeText={(v) => setTImageUrl(v.startsWith("Файл загруже") ? "" : v)}
                     placeholder="Ссылка на обложку"
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -696,8 +701,8 @@ export default function AdminScreen() {
                   <TextInput
                     {...inputProps}
                     style={[styles.input, { flex: 1 }]}
-                    value={aImageUrl}
-                    onChangeText={setAImageUrl}
+                    value={shownUrl(aImageUrl)}
+                    onChangeText={(v) => setAImageUrl(v.startsWith("Файл загруже") ? "" : v)}
                     placeholder="Ссылка на обложку"
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -905,6 +910,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
+    minWidth: 0, // в браузере у поля своя ширина, и ряд вылезал за край
   },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
   chips: { gap: 8, paddingVertical: 2 },

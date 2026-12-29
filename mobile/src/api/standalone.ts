@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
 import type { UserInfo } from "../types/api";
 
 export type AppMode = "standalone" | "server";
@@ -21,8 +22,8 @@ const listeners = new Set<(mode: AppMode) => void>();
 export const LOCAL_ADMIN_USER: UserInfo = {
   id: "local-admin",
   profile_id: "local-admin",
-  email: "teslyar2008@gmail.com",
-  username: "Teslyar75",
+  email: "",
+  username: "Слушатель",
   avatar_url: null,
   bio: "Автономный режим (без ПК)",
   active_skin_id: null,
@@ -59,7 +60,8 @@ export async function initAppMode(): Promise<AppMode> {
     currentMode = DEFAULT_APP_MODE;
   }
   try {
-    standaloneSession = (await SecureStore.getItemAsync(STANDALONE_SESSION_KEY)) === "1";
+    // Первый запуск — сразу к музыке; экран входа появится, только если выйти самому.
+    standaloneSession = Platform.OS === "web" || (await SecureStore.getItemAsync(STANDALONE_SESSION_KEY)) !== "0";
   } catch {
     standaloneSession = false;
   }
@@ -81,7 +83,7 @@ export async function setStandaloneSession(active: boolean): Promise<void> {
   standaloneSession = active;
   try {
     if (active) await SecureStore.setItemAsync(STANDALONE_SESSION_KEY, "1");
-    else await SecureStore.deleteItemAsync(STANDALONE_SESSION_KEY);
+    else await SecureStore.setItemAsync(STANDALONE_SESSION_KEY, "0");
   } catch {
     // ignore
   }

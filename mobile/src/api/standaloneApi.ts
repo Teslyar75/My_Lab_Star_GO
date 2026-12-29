@@ -213,6 +213,25 @@ function jamendoPreviewToPayload(jt: JamendoTrack): ImportJamendoPayload {
   };
 }
 
+/** Трек Jamendo, который ещё не в библиотеке: из текущих списков или из истории. */
+function previewTrack(data: { history: HistoryItem[] }, trackId: string): Track | null {
+  const jt = jamendoPreviewCache.get(trackId);
+  if (!jt) return data.history.find((h) => h.track.id === trackId)?.track ?? null;
+  return {
+    id: trackId,
+    title: jt.name,
+    artist: jt.artist_name,
+    album_id: null,
+    duration: jt.duration,
+    file_url: jt.audio,
+    image_url: jt.image,
+    genre: jt.genre || "Jamendo",
+    play_count: 0,
+    jamendo_id: jt.id,
+    created_at: nowIso(),
+  };
+}
+
 async function ensureLocalTrackId(trackId: string): Promise<string> {
   if (!trackId.startsWith("jamendo:")) return trackId;
   const data = await getData();
@@ -220,8 +239,13 @@ async function ensureLocalTrackId(trackId: string): Promise<string> {
   const existing = data.tracks.find((t) => t.jamendo_id === jid);
   if (existing) return existing.id;
   const preview = jamendoPreviewCache.get(trackId);
-  if (!preview) throw new Error("Сначала добавьте трек Jamendo в библиотеку (+)");
-  const imported = await localJamendo.importTrack(jamendoPreviewToPayload(preview));
+  const old = preview ? null : previewTrack(data, trackId);
+  if (!preview && !old) throw new Error("Сначала добавьте трек Jamendo в библиотеку (+)");
+  const imported = await localJamendo.importTrack(
+    preview
+      ? jamendoPreviewToPayload(preview)
+      : { jamendo_id: jid, title: old!.title, artist: old!.artist, duration: old!.duration, audio_url: old!.file_url, image_url: old!.image_url, genre: old!.genre }
+  );
   return imported.id;
 }
 
@@ -239,7 +263,9 @@ export const localLibrary = {
   },
   unlikeTrack: async (trackId: string) => {
     await mutate((data) => {
-      data.likedTrackIds = data.likedTrackIds.filter((id) => id !== trackId);
+      const jid = trackId.startsWith("jamendo:") ? trackId.slice("jamendo:".length) : null;
+      const real = jid ? data.tracks.find((t) => t.jamendo_id === jid)?.id : trackId;
+      data.likedTrackIds = data.likedTrackIds.filter((id) => id !== real);
     });
   },
   listSavedAlbums: async (): Promise<Album[]> => {
@@ -261,9 +287,8 @@ export const localLibrary = {
 
 export const localPlayer = {
   recordPlay: async (trackId: string) => {
-    if (trackId.startsWith("jamendo:")) return;
     await mutate((data) => {
-      const t = data.tracks.find((x) => x.id === trackId);
+      const t = data.tracks.find((x) => x.id === trackId) || previewTrack(data, trackId);
       if (!t) return;
       t.play_count = (t.play_count || 0) + 1;
       data.history = [

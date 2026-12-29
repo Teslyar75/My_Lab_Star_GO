@@ -9,7 +9,8 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { isStandalone } from "../api/standalone";
 import { useLibraryStore } from "../store/useLibraryStore";
 import { useSkinStore } from "../store/useSkinStore";
 import { extractApiError } from "../utils/format";
@@ -48,7 +49,7 @@ export function CreatePlaylistModal({ visible, onClose }: CreatePlaylistModalPro
       await createPlaylist({
         name: name.trim(),
         description: description.trim() || undefined,
-        is_public: isPublic,
+        is_public: isPublic && !isStandalone(),
       });
       setName("");
       setDescription("");
@@ -91,6 +92,7 @@ export function CreatePlaylistModal({ visible, onClose }: CreatePlaylistModalPro
             multiline
           />
 
+          {isStandalone() ? null : (
           <View style={styles.switchRow}>
             <Text style={styles.switchLabel}>Публичный плейлист</Text>
             <Switch
@@ -100,6 +102,7 @@ export function CreatePlaylistModal({ visible, onClose }: CreatePlaylistModalPro
               thumbColor="#fff"
             />
           </View>
+          )}
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 

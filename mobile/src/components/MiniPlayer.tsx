@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useAuthStore } from "../store/useAuthStore";
 import { usePlayerStore } from "../store/usePlayerStore";
@@ -26,6 +26,7 @@ export function MiniPlayer() {
   const durationMillis = usePlayerStore((s) => s.durationMillis);
   const togglePlayPause = usePlayerStore((s) => s.togglePlayPause);
   const next = usePlayerStore((s) => s.next);
+  const error = usePlayerStore((s) => s.error);
 
   if (!currentTrack) return null;
 
@@ -60,8 +61,8 @@ export function MiniPlayer() {
           <Text style={styles.title} numberOfLines={1}>
             {currentTrack.title}
           </Text>
-          <Text style={styles.artist} numberOfLines={1}>
-            {currentTrack.artist}
+          <Text style={[styles.artist, error ? { color: COLORS.danger } : null]} numberOfLines={1}>
+            {error ? "Не удалось воспроизвести трек" : currentTrack.artist}
           </Text>
         </View>
 
@@ -70,6 +71,8 @@ export function MiniPlayer() {
             e.stopPropagation();
             void togglePlayPause();
           }}
+          accessibilityRole="button"
+          accessibilityLabel={isPlaying ? "Пауза" : "Слушать"}
           hitSlop={10}
           style={styles.ctrlBtn}
         >
@@ -89,6 +92,8 @@ export function MiniPlayer() {
             e.stopPropagation();
             void next(false);
           }}
+          accessibilityRole="button"
+          accessibilityLabel="Следующий трек"
           hitSlop={10}
           style={styles.ctrlBtn}
         >
