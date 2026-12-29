@@ -18,6 +18,9 @@ import { useLibraryStore } from "../../src/store/useLibraryStore";
 import { AddToPlaylistModal } from "../../src/components/AddToPlaylistModal";
 import { JamendoNotice } from "../../src/components/JamendoAccessModal";
 import { useJamendoAccess } from "../../src/api/jamendoKey";
+import { isEmbedded } from "../../src/integration/host";
+import { useAccount } from "../../src/star/store";
+import { text } from "../../src/star/texts";
 import { PageBanner } from "../../src/components/PageBanner";
 import { TrackCard } from "../../src/components/TrackCard";
 import { TrackRow } from "../../src/components/TrackRow";
@@ -68,6 +71,7 @@ export default function HomeScreen() {
   const accent = getSkinAccent(activeSkin);
   const jamendoProblem = useJamendoAccess((s) => s.problem);
   const ownKey = useJamendoAccess((s) => s.own);
+  const account = useAccount((s) => s.profile);
 
   const loadJamendo = useCallback(async (skinName?: string) => {
     setJamendoLoading(true);
@@ -227,6 +231,17 @@ export default function HomeScreen() {
           title={user ? `Привет, ${user.username}` : "LobStars"}
           subtitle="Подборки, тренды, рекомендации и открытия Jamendo"
         />
+
+        {isEmbedded() ? null : (
+          <View style={styles.starRow}>
+            {([["account", "person-circle-outline", account?.nickname ?? text("ru", "account")], ["apps", "apps-outline", text("ru", "apps")], ["share", "qr-code-outline", text("ru", "share")]] as const).map(([id, icon, label]) => (
+              <Pressable key={id} accessibilityRole="button" accessibilityLabel={label} onPress={() => useAccount.getState().show(id)} style={[styles.starBtn, { borderColor: accent }]}>
+                <Ionicons name={icon} size={17} color={accent} />
+                <Text numberOfLines={1} style={{ color: accent, fontSize: 14, fontWeight: "700", flexShrink: 1 }}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {importMsg ? <Text style={[styles.importMsg, { color: accent }]}>{importMsg}</Text> : null}
@@ -532,6 +547,8 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  starRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, marginBottom: 18 },
+  starBtn: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, maxWidth: "100%", paddingHorizontal: 14, borderRadius: 999, borderWidth: 1 },
   safe: {
     flex: 1,
     backgroundColor: COLORS.bg,

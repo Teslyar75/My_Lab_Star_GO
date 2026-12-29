@@ -1,6 +1,8 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, FlatList, Image, Linking, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useAccount } from "../star/store";
+import { text as starText } from "../star/texts";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { pickFile } from "../files";
 import { guessTitle } from "../formats";
@@ -55,7 +57,9 @@ function BookRow({ b }: { b: BookMeta }) {
 export function ShelfTab() {
   const tr = useT();
   const th = useTheme();
-  const { books, callsign, embedded, add, open } = useReader();
+  const { books, callsign, embedded, lang, add, open } = useReader();
+  const { profile, show } = useAccount();
+  const who = callsign || profile?.nickname;
   const [note, setNote] = useState<{ text: string; bad?: boolean; busy?: boolean } | null>(null);
   const [paste, setPaste] = useState(false);
   const [title, setTitle] = useState("");
@@ -97,7 +101,14 @@ export function ShelfTab() {
         contentContainerStyle={{ paddingBottom: 24 }}
         ListHeaderComponent={
           <View>
-            <Banner title={callsign ? tr("hello", callsign) : tr("title")} subtitle={tr("subtitle")} />
+            <Banner title={who ? tr("hello", who) : tr("title")} subtitle={tr("subtitle")} />
+            {embedded ? null : (
+              <View style={[st.wrap, { paddingHorizontal: 16, marginBottom: 14 }]}>
+                <Btn icon="person-circle-outline" label={profile?.nickname ?? starText(lang, "account")} onPress={() => show("account")} />
+                <Btn icon="apps-outline" label={starText(lang, "apps")} onPress={() => show("apps")} />
+                <Btn icon="qr-code-outline" label={starText(lang, "share")} onPress={() => show("share")} />
+              </View>
+            )}
             {last && last.percent > 0 && last.percent < 1 ? (
               <Btn kind="main" icon="play" label={`${tr("continue")}: ${last.title.slice(0, 40)}`} onPress={() => void open({ name: "read", id: last.id })} style={{ marginHorizontal: 16, marginBottom: 10 }} />
             ) : null}

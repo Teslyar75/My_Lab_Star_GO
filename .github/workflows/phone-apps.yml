@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["radio/**", "mobile/**", "reader/**", "phone/**", "build-modules.sh", ".github/workflows/phone-apps.yml"]
+    paths: ["radio/**", "mobile/**", "reader/**", "shared/**", "phone/**", "build-modules.sh", ".github/workflows/phone-apps.yml"]
 
 permissions:
   contents: read
@@ -45,6 +45,7 @@ jobs:
           EXPO_PUBLIC_DEFAULT_MODE: standalone
           # Сервер Star Typing для входа и общего прогресса; без него языки работают в офлайн-демо.
           EXPO_PUBLIC_API_URL: ${{ matrix.app == 'languages' && vars.STAR_TYPING_URL || '' }}
+          EXPO_PUBLIC_STAR_TYPING_URL: ${{ vars.STAR_TYPING_URL }}
           VERSION_CODE: ${{ github.run_number }}
         run: |
           npm ci --no-audit --no-fund
@@ -99,6 +100,7 @@ jobs:
       - name: Собрать страницу
         env:
           LANG_API: ${{ vars.STAR_TYPING_URL }}
+          EXPO_PUBLIC_STAR_TYPING_URL: ${{ vars.STAR_TYPING_URL }}
         run: bash phone/build.sh _site languages "/${GITHUB_REPOSITORY#*/}/"
       - uses: actions/upload-pages-artifact@v3
         with: { path: _site }

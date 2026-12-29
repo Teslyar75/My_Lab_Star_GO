@@ -159,6 +159,7 @@ export function Pill({ label, icon, on, onPress }: { label: string; icon?: IconN
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ selected: !!on }}
       onPress={onPress}
       style={({ pressed }) => [st.pill, { borderColor: th.accent, backgroundColor: on ? th.accent : "transparent", opacity: pressed ? 0.7 : 1 }]}

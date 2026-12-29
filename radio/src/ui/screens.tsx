@@ -1,6 +1,8 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useAccount } from "../star/store";
+import { text } from "../star/texts";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LANGS, type Lang } from "../i18n";
 import { filterLists, searchStations, skinStations, stationId, topStations, type Station } from "../stations";
@@ -11,7 +13,9 @@ import { Banner, Carousel, Note, Pill, Section, StationRow, st, useT, useTheme }
 export function AirScreen() {
   const tr = useT();
   const th = useTheme();
-  const { callsign, favs, recent, go } = useRadio();
+  const { callsign, embedded, lang, favs, recent, go } = useRadio();
+  const { profile, show } = useAccount();
+  const who = callsign || profile?.nickname;
   const [top, setTop] = useState<Station[]>([]);
   const [waves, setWaves] = useState<Station[]>([]);
   const [state, setState] = useState<"busy" | "ok" | "err">("busy");
@@ -35,7 +39,14 @@ export function AirScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-      <Banner title={callsign ? tr("hello", callsign) : tr("title")} subtitle={tr("subtitle")} />
+      <Banner title={who ? tr("hello", who) : tr("title")} subtitle={tr("subtitle")} />
+      {embedded ? null : (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, marginBottom: 18 }}>
+          <Pill icon="person-circle-outline" label={profile?.nickname ?? text(lang, "account")} onPress={() => show("account")} />
+          <Pill icon="apps-outline" label={text(lang, "apps")} onPress={() => show("apps")} />
+          <Pill icon="qr-code-outline" label={text(lang, "share")} onPress={() => show("share")} />
+        </View>
+      )}
       <Section title={tr("top")} hint={tr("topHint")} action={<Pill label={tr("refresh")} icon="refresh" onPress={() => void load()} />}>
         {top.length ? <Carousel items={top} /> : <Note busy={state === "busy"} text={tr(state === "err" ? "errNet" : state === "busy" ? "loading" : "empty")} />}
       </Section>

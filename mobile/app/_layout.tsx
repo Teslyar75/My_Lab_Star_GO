@@ -3,13 +3,17 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { onHostMessage, postToHost } from "../src/integration/host";
+import { isEmbedded, onHostMessage, postToHost } from "../src/integration/host";
+import { StarWindows } from "../src/star/StarWindows";
+import { useAccount } from "../src/star/store";
 import { JamendoAccessModal } from "../src/components/JamendoAccessModal";
 import { useAuthStore } from "../src/store/useAuthStore";
 import { useLibraryStore } from "../src/store/useLibraryStore";
 import { usePlayerStore } from "../src/store/usePlayerStore";
 import { useSkinStore } from "../src/store/useSkinStore";
 import { COLORS, getSkinAccent } from "../src/utils/theme";
+
+const EMBEDDED = isEmbedded();
 
 export default function RootLayout() {
   const router = useRouter();
@@ -29,6 +33,17 @@ export default function RootLayout() {
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
+
+  // На телефоне имя даёт аккаунт Star Typing, если в него вошли.
+  const account = useAccount((s) => s.profile);
+  const appMode = useAuthStore((s) => s.appMode);
+  const signedIn = Boolean(user);
+  useEffect(() => {
+    if (isInitialized) void useAccount.getState().init(!EMBEDDED);
+  }, [isInitialized]);
+  useEffect(() => {
+    if (!EMBEDDED && signedIn && appMode === "standalone") useAuthStore.getState().setPilotName(account?.nickname ?? "");
+  }, [account, signedIn, appMode]);
 
   // Встроен в Star Typing: имя пилота и «замолчи», когда заиграло радио программы.
   useEffect(() => {
@@ -99,6 +114,7 @@ export default function RootLayout() {
         />
       </Stack>
       <JamendoAccessModal />
+      {EMBEDDED ? null : <StarWindows app="player" name="LobStars" lang="ru" look={{ ...COLORS, muted: COLORS.textMuted, accent: getSkinAccent(activeSkin) }} />}
     </SafeAreaProvider>
   );
 }

@@ -3,6 +3,8 @@ import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
 import { BackHandler, Pressable, Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { StarWindows } from "./src/star/StarWindows";
+import { useAccount } from "./src/star/store";
 import { useReader, type Tab } from "./src/store";
 import { alpha } from "./src/themes";
 import { useT, useTheme, type IconName } from "./src/ui/kit";
@@ -21,8 +23,9 @@ function Shell() {
   const th = useTheme();
   const tr = useT();
   const insets = useSafeAreaInsets();
-  const { ready, embedded, tab, screen, go, init } = useReader();
+  const { ready, embedded, lang, tab, screen, go, init } = useReader();
   useEffect(() => init(), [init]);
+  useEffect(() => { if (ready) void useAccount.getState().init(!embedded); }, [ready, embedded]);
   useEffect(() => {
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
       const s = useReader.getState();
@@ -64,6 +67,7 @@ function Shell() {
           );
         })}
       </View>
+      {embedded ? null : <StarWindows app="reader" name="Star Reader" lang={lang} look={th} />}
     </View>
   );
 }
