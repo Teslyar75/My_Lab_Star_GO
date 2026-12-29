@@ -8,6 +8,7 @@ import * as api from "./api";
 const BUILT = api.cleanServer(process.env.EXPO_PUBLIC_STAR_TYPING_URL ?? "") ?? "";
 const KEY = "star_account_v1";
 const TOKEN = "star_account_token";
+const SHOWN = "star_account_shown";
 const web = Platform.OS === "web";
 
 // Пропуск на телефоне лежит в защищённом хранилище; в браузере такого нет.
@@ -53,9 +54,9 @@ export const useAccount = create<State>((set, get) => {
       }
       const server = api.cleanServer(kept.server ?? "") ?? BUILT;
       set({ server, token, profile: token ? (kept.profile ?? null) : null });
-      // Первый запуск: окно открывается само, один раз.
-      if (raw === null) {
-        save();
+      // Окно открывается само один раз и только в сборке с адресом сервера: без него регистрироваться негде.
+      if (BUILT && !token && (await AsyncStorage.getItem(SHOWN).catch(() => "1")) === null) {
+        void AsyncStorage.setItem(SHOWN, "1").catch(() => undefined);
         set({ window: "account" });
       }
       if (!token || !server) return;

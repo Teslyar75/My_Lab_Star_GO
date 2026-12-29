@@ -3,7 +3,7 @@
 `star/` — окна «Аккаунт Star Typing» и «Поделиться приложением» для радио, проигрывателя и читалки.
 Правьте файлы здесь и запускайте `bash shared/sync.sh`: он копирует их в `*/src/star`. Тест в каждом приложении следит, что копии не разошлись.
 
-- Адрес сервера в сборку кладёт `EXPO_PUBLIC_STAR_TYPING_URL` (в GitHub — переменная репозитория `STAR_TYPING_URL`). Без неё адрес вводят в окне аккаунта.
+- Адрес сервера в сборку кладёт `EXPO_PUBLIC_STAR_TYPING_URL` (в GitHub — переменная репозитория `STAR_TYPING_URL`). Без неё окно само не открывается, а адрес вводят в нём вручную.
 - `qr.json` — копия `stamina/mobile_module/phone_apps.json` из My_Stamina.
 - Внутри Star Typing окон нет: пилот уже известен, а «На телефон» есть у программы.
 - MyLingoStar (New_MyLingoStar) берёт отсюда `api.ts`, `parts.tsx`, `texts.ts` и `qr.json`: `bash shared/sync.sh <папка New_MyLingoStar>`. Вход там свой, поэтому `store.ts` и `StarWindows.tsx` не нужны.
