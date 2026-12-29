@@ -12,11 +12,18 @@ build() {
   MSYS_NO_PATHCONV=1 MODULE_BASE_URL="$base$name" CI=1 npx expo export --platform web --output-dir dist-module
   grep -q "src=\"$base$name/_expo/" dist-module/index.html
   rm -f dist-module/metadata.json
-  # Папку node_modules репозитории программ не хранят (.gitignore), а в ней шрифт значков.
+  # Шрифт значков лежит в node_modules/…/vendor/…: первую папку не хранят репозитории (.gitignore),
+  # вторую выбрасывает Go, когда скачивает ядро как модуль. Кладём эти файлы в простую папку assets/libs.
   if [ -d dist-module/assets/node_modules ]; then
-    mv dist-module/assets/node_modules dist-module/assets/vendor
-    grep -rl "assets/node_modules/" dist-module/_expo | xargs -r sed -i "s#$name/assets/node_modules/#$name/assets/vendor/#g"
+    mkdir -p dist-module/assets/libs
+    find dist-module/assets/node_modules -type f | while read -r f; do
+      [ ! -e "dist-module/assets/libs/$(basename "$f")" ] || { echo "два файла с именем $(basename "$f")" >&2; exit 1; }
+      mv "$f" dist-module/assets/libs/
+    done
+    rm -rf dist-module/assets/node_modules
+    grep -rl "assets/node_modules/" dist-module/_expo | xargs -r sed -i -E "s#$name/assets/node_modules/[^\"']*/([^/\"']+)#$name/assets/libs/\\1#g"
   fi
+  [ -z "$(find dist-module -type d \( -name vendor -o -name node_modules \))" ]
   # тонкая полоса прокрутки: в окне программы системная белая режет глаз
   sed -i 's#</head>#<style>*{scrollbar-width:thin;scrollbar-color:\#8886 transparent}</style></head>#' dist-module/index.html
   ! grep -rq "$name/assets/node_modules/" dist-module

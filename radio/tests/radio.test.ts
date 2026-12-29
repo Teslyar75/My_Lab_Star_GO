@@ -49,3 +49,12 @@ test("станции: повторы, http на https-странице, HLS", ()
 test("все подписи есть на семи языках", () => {
   for (const l of Object.keys(LANGS) as (keyof typeof LANGS)[]) assert.ok(t(l, "found", 3).includes("3"));
 });
+
+test("живой MP3 частями: только Edge и WebView2, только MP3", async () => {
+  const { isMp3, needsPipe, openLive } = await import("../src/liveMp3.ts");
+  assert.equal(needsPipe("Mozilla/5.0 Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"), true);
+  assert.equal(needsPipe("Mozilla/5.0 Chrome/159.0.0.0 Safari/537.36"), false);
+  assert.deepEqual(["audio/mpeg", "audio/mp3", "audio/mpegurl", "audio/aac", null].map(isMp3), [true, true, false, false, false]);
+  // без MediaSource (телефон, старый браузер) адрес не меняется
+  assert.deepEqual({ ...(await openLive("https://a/mp3")), stop: 0 }, { uri: "https://a/mp3", piped: false, stop: 0 });
+});
