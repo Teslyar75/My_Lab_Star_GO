@@ -16,13 +16,14 @@ rm -rf "$out/languages-module"; mv dist-phone "$out/languages-module"
 cp "$root/phone/index.html" "$out/"
 cp "$root/radio/assets/icon.png" "$out/icons/radio.png"
 cp "$root/mobile/assets/icon.png" "$out/icons/player.png"
+cp "$root/reader/assets/icon.png" "$out/icons/reader.png"
 cp "$lang/assets/icon.png" "$out/icons/languages.png"
 touch "$out/.nojekyll"
 cd "$out"
 node - "$base" <<'JS'
 const fs = require("fs");
 const [base] = process.argv.slice(2);
-for (const [id, name, color] of [["radio", "Star Radio", "#03060C"], ["player", "LobStars", "#060913"], ["languages", "MyLingoStar", "#ffffff"]]) {
+for (const [id, name, color] of [["radio", "Star Radio", "#03060C"], ["player", "LobStars", "#060913"], ["reader", "Star Reader", "#03060C"], ["languages", "MyLingoStar", "#ffffff"]]) {
   const dir = `${id}-module`;
   const at = `${base}${id}-module/`;
   const icon = `${base}icons/${id}.png`;

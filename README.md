@@ -81,16 +81,17 @@ go test -v -race ./...
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o my-lab-star-api.exe ./cmd/api
 ```
 
-## Мобильное радио, модули Star Typing и приложения для телефона
+## Мобильное радио, читалка, модули Star Typing и приложения для телефона
 
 | Папка | Что это |
 |---|---|
 | `mobile/` | проигрыватель LobStars: приложение и модуль «Радиорубки» Star Typing |
 | `radio/` | мобильное радио Star Typing: приложение и модуль |
+| `reader/` | мобильная читалка со скорочтением: приложение и модуль |
 | `phone/` | страница установки на телефон |
 
-- `./build-modules.sh <папка>` собирает `radio-module` и `player-module` для Star Typing (десктоп, сайт, GO).
-- `.github/workflows/phone-apps.yml` собирает три APK (радио, проигрыватель, MyLingoStar) в выпуск `phone-apps` и публикует страницу установки. Нужно один раз включить *Settings → Pages → Source: GitHub Actions*.
+- `./build-modules.sh <папка>` собирает `radio-module`, `player-module` и `reader-module` для Star Typing (десктоп, сайт, GO).
+- `.github/workflows/phone-apps.yml` собирает четыре APK (радио, проигрыватель, читалка, MyLingoStar) в выпуск `phone-apps` и публикует страницу установки. Нужно один раз включить *Settings → Pages → Source: GitHub Actions*.
 - Переменная репозитория `STAR_TYPING_URL` — адрес сервера Star Typing для приложения языков. Без неё адрес вводят на экране входа.
 - APK подписаны стандартным ключом шаблона Expo: для магазинов приложений нужен свой ключ.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Веб-сборки для отсека «Радиорубка» Star Typing.
-#   ./build-modules.sh <папка>            → <папка>/radio-module и <папка>/player-module (адреса /radio-module/, /player-module/)
+# Веб-сборки модулей Star Typing: радио и проигрыватель «Радиорубки», читалка «Скорочтения».
+#   ./build-modules.sh <папка>            → <папка>/radio-module, player-module и reader-module (адреса /radio-module/ и т. д.)
 #   BASE=/repo/ ./build-modules.sh <папка> → то же с другим началом адреса (страница для телефона)
 set -euo pipefail
 out=$(mkdir -p "$1" && cd "$1" && pwd); here=$(cd "$(dirname "$0")" && pwd); base=${BASE:-/}
@@ -26,3 +26,4 @@ build() {
 build radio radio-module & a=$!
 build mobile player-module & b=$!
 wait $a; wait $b
+build reader reader-module
