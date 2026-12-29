@@ -4,7 +4,7 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd); mkdir -p "$1/icons"; out=$(cd "$1" && pwd); lang=$(cd "$2" && pwd); base=${3:-/}
 export MSYS_NO_PATHCONV=1
-BASE="$base" "$root/build-modules.sh" "$out"
+BASE="$base" bash "$root/build-modules.sh" "$out"
 cd "$lang"
 [ -d node_modules ] || npm ci --no-audit --no-fund
 rm -rf dist-phone

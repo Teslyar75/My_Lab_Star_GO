@@ -96,7 +96,7 @@ jobs:
       - name: Собрать страницу
         env:
           LANG_API: ${{ vars.STAR_TYPING_URL }}
-        run: ./phone/build.sh _site languages "/${GITHUB_REPOSITORY#*/}/"
+        run: bash phone/build.sh _site languages "/${GITHUB_REPOSITORY#*/}/"
       - uses: actions/upload-pages-artifact@v3
         with: { path: _site }
       - id: deploy
