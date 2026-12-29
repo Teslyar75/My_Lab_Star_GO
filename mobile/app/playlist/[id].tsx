@@ -33,6 +33,7 @@ export default function PlaylistDetailScreen() {
   const router = useRouter();
 
   const user = useAuthStore((s) => s.user);
+  const standalone = useAuthStore((s) => s.appMode === "standalone");
   const serverOrigin = useAuthStore((s) => s.serverOrigin);
   const activeSkin = useSkinStore((s) => s.activeSkin);
   const playTrack = usePlayerStore((s) => s.playTrack);
@@ -155,7 +156,7 @@ export default function PlaylistDetailScreen() {
               <Text style={styles.desc}>{playlist.description}</Text>
             ) : null}
             <Text style={styles.meta}>
-              Треков: {tracks.length} • {playlist.is_public ? "Публичный" : "Личный"}
+              Треков: {tracks.length}{standalone ? "" : playlist.is_public ? " • Публичный" : " • Личный"}
             </Text>
 
             {tracks.length > 0 ? (

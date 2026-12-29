@@ -28,9 +28,13 @@ import { useAuthStore } from "../../src/store/useAuthStore";
 import { usePlayerStore } from "../../src/store/usePlayerStore";
 import { useSkinStore } from "../../src/store/useSkinStore";
 import type { Album, JamendoTrack, Track } from "../../src/types/api";
+import { isWebFile } from "../../src/utils/webFiles";
 import { showAlert } from "../../src/utils/dialog";
 import { extractApiError, formatDuration, getImageSource } from "../../src/utils/format";
 import { COLORS, getSkinAccent } from "../../src/utils/theme";
+
+/** Адрес своего файла в памяти браузера человеку ничего не говорит. */
+const shownUrl = (url: string) => (isWebFile(url) ? "Файл загружен" : url);
 
 type AdminTab = "tracks" | "albums" | "jamendo";
 
@@ -555,8 +559,8 @@ export default function AdminScreen() {
                 <Text style={styles.label}>Аудио</Text>
                 <TextInput
                   {...inputProps}
-                  value={tFileUrl}
-                  onChangeText={setTFileUrl}
+                  value={shownUrl(tFileUrl)}
+                  onChangeText={(v) => setTFileUrl(v.startsWith("Файл загруже") ? "" : v)}
                   placeholder="Ссылка на аудио (/media/... или https://...)"
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -580,8 +584,8 @@ export default function AdminScreen() {
                   <TextInput
                     {...inputProps}
                     style={[styles.input, { flex: 1 }]}
-                    value={tImageUrl}
-                    onChangeText={setTImageUrl}
+                    value={shownUrl(tImageUrl)}
+                    onChangeText={(v) => setTImageUrl(v.startsWith("Файл загруже") ? "" : v)}
                     placeholder="Ссылка на обложку"
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -697,8 +701,8 @@ export default function AdminScreen() {
                   <TextInput
                     {...inputProps}
                     style={[styles.input, { flex: 1 }]}
-                    value={aImageUrl}
-                    onChangeText={setAImageUrl}
+                    value={shownUrl(aImageUrl)}
+                    onChangeText={(v) => setAImageUrl(v.startsWith("Файл загруже") ? "" : v)}
                     placeholder="Ссылка на обложку"
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -906,6 +910,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
+    minWidth: 0, // в браузере у поля своя ширина, и ряд вылезал за край
   },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
   chips: { gap: 8, paddingVertical: 2 },

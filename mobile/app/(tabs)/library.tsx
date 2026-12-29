@@ -40,6 +40,7 @@ const SEGMENTS: { key: LibrarySegment; label: string }[] = [
 export default function LibraryScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
+  const standalone = useAuthStore((s) => s.appMode === "standalone");
   const serverOrigin = useAuthStore((s) => s.serverOrigin);
   const logout = useAuthStore((s) => s.logout);
   const activeSkin = useSkinStore((s) => s.activeSkin);
@@ -245,7 +246,7 @@ export default function LibraryScreen() {
                         {pl.name}
                       </Text>
                       <Text style={styles.rowSub} numberOfLines={1}>
-                        {pl.description || (pl.is_public ? "Публичный плейлист" : "Личный плейлист")}
+                        {pl.description || (pl.is_public && !standalone ? "Публичный плейлист" : "Личный плейлист")}
                       </Text>
                     </View>
                     <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
