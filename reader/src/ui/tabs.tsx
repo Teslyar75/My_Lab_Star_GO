@@ -144,13 +144,11 @@ export function ShelfTab() {
         ListHeaderComponent={
           <View>
             <Banner title={who ? tr("hello", who) : tr("title")} subtitle={tr("subtitle")} />
-            {embedded ? null : (
-              <View style={[st.wrap, { paddingHorizontal: 16, marginBottom: 14 }]}>
-                <Btn icon="person-circle-outline" label={profile?.nickname ?? starText(lang, "account")} onPress={() => show("account")} />
-                <Btn icon="apps-outline" label={starText(lang, "apps")} onPress={() => show("apps")} />
-                <Btn icon="qr-code-outline" label={starText(lang, "share")} onPress={() => show("share")} />
-              </View>
-            )}
+            <View style={[st.wrap, { paddingHorizontal: 16, marginBottom: 14 }]}>
+              {embedded ? null : <Btn icon="person-circle-outline" label={profile?.nickname ?? starText(lang, "account")} onPress={() => show("account")} />}
+              <Btn icon="apps-outline" label={starText(lang, "apps")} onPress={() => show("apps")} />
+              <Btn icon="qr-code-outline" label={starText(lang, "share")} onPress={() => show("share")} />
+            </View>
             {last && last.percent > 0 && last.percent < 1 ? (
               <Btn kind="main" icon="play" label={`${tr("continue")}: ${last.title.slice(0, 40)}`} onPress={() => void open({ name: "read", id: last.id })} style={{ marginHorizontal: 16, marginBottom: 10 }} />
             ) : null}

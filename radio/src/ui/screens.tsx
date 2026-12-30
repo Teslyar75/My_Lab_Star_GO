@@ -40,13 +40,11 @@ export function AirScreen() {
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
       <Banner title={who ? tr("hello", who) : tr("title")} subtitle={tr("subtitle")} />
-      {embedded ? null : (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, marginBottom: 18 }}>
-          <Pill icon="person-circle-outline" label={profile?.nickname ?? text(lang, "account")} onPress={() => show("account")} />
-          <Pill icon="apps-outline" label={text(lang, "apps")} onPress={() => show("apps")} />
-          <Pill icon="qr-code-outline" label={text(lang, "share")} onPress={() => show("share")} />
-        </View>
-      )}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, marginBottom: 18 }}>
+        {embedded ? null : <Pill icon="person-circle-outline" label={profile?.nickname ?? text(lang, "account")} onPress={() => show("account")} />}
+        <Pill icon="apps-outline" label={text(lang, "apps")} onPress={() => show("apps")} />
+        <Pill icon="qr-code-outline" label={text(lang, "share")} onPress={() => show("share")} />
+      </View>
       <Section title={tr("top")} hint={tr("topHint")} action={<Pill label={tr("refresh")} icon="refresh" onPress={() => void load()} />}>
         {top.length ? <Carousel items={top} /> : <Note busy={state === "busy"} text={tr(state === "err" ? "errNet" : state === "busy" ? "loading" : "empty")} />}
       </Section>

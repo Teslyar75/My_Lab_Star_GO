@@ -10,5 +10,5 @@ for app in radio mobile reader courses; do
 done
 if [ -n "${1:-}" ]; then
   mkdir -p "$1/src/star"
-  cp shared/star/{api.ts,parts.tsx,texts.ts,qr.json} "$1/src/star/"
+  cp shared/star/{api.ts,parts.tsx,texts.ts,qr.json,desktop.json} "$1/src/star/"
 fi
