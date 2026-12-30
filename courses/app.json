@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "Star Courses",
+    "slug": "star-courses-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "starcourses",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.teslyar75.starcourses"
+    },
+    "android": {
+      "package": "com.teslyar75.starcourses",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundImage": "./assets/adaptive-back.png",
+        "monochromeImage": "./assets/adaptive-mono.png",
+        "backgroundColor": "#C81E5B"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#03060C"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ]
+  }
+}

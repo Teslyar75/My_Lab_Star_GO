@@ -1,4 +1,4 @@
-/** Окна радио, проигрывателя и читалки: аккаунт, «Все приложения», «Поделиться». Открывает их useAccount().show(). */
+/** Окна радио, проигрывателя, читалки и справочника: аккаунт, «Все приложения», «Поделиться». Открывает их useAccount().show(). */
 import React from "react";
 import { Text } from "react-native";
 import { AccountForm, AllApps, Button, ShareApp, Sheet, type Props } from "./parts";

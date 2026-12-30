@@ -1,4 +1,4 @@
-# Приложения для телефона: четыре APK (радио, проигрыватель, читалка, языки) и страница установки.
+# Приложения для телефона: пять APK (радио, проигрыватель, читалка, справочник, языки) и страница установки.
 # APK — в выпуске «phone-apps», страница — GitHub Pages (Settings → Pages → Source: GitHub Actions).
 name: Приложения для телефона
 
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["radio/**", "mobile/**", "reader/**", "shared/**", "phone/**", "build-modules.sh", ".github/workflows/phone-apps.yml"]
+    paths: ["radio/**", "mobile/**", "reader/**", "courses/**", "shared/**", "phone/**", "build-modules.sh", ".github/workflows/phone-apps.yml"]
 
 permissions:
   contents: read
@@ -26,6 +26,7 @@ jobs:
           - { app: radio, dir: radio, file: StarRadio.apk }
           - { app: player, dir: mobile, file: LobStars.apk }
           - { app: reader, dir: reader, file: StarReader.apk }
+          - { app: courses, dir: courses, file: StarCourses.apk }
           - { app: languages, dir: languages, file: MyLingoStar.apk }
     steps:
       - uses: actions/checkout@v4
@@ -77,7 +78,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release view phone-apps >/dev/null 2>&1 || gh release create phone-apps --latest=false \
-            --title "Приложения для телефона" --notes "Мобильное радио, проигрыватель LobStars, читалка и MyLingoStar для Android."
+            --title "Приложения для телефона" --notes "Мобильное радио, проигрыватель LobStars, читалка, справочник по курсам и MyLingoStar для Android."
           gh release upload phone-apps apk/*.apk --clobber
 
   page:
