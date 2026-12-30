@@ -6,6 +6,7 @@ import { text as starText } from "../star/texts";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { pickFile } from "../files";
 import { guessTitle } from "../formats";
+import { GOALS, minutes, streak, week } from "../habit";
 import { LANGS, type Lang } from "../i18n";
 import { bookPage, catalog, CLASSICS, downloadBook, fileText, hostShelf, hostText, toHostShelf, type CatalogBook, type HostBook } from "../source";
 import { useReader, type BookMeta } from "../store";
@@ -51,6 +52,47 @@ function BookRow({ b }: { b: BookMeta }) {
       </View>
       <IconBtn icon="trash-outline" size={19} color={th.muted} label={`${tr("remove")}: ${b.title}`} onPress={() => ask(tr("removeAsk", b.title), tr("remove"), tr("cancel"), () => void remove(b.id))} />
     </Pressable>
+  );
+}
+
+/** Привычка: минуты сегодня, неделя столбиками, серия и цель. */
+function TodayCard() {
+  const tr = useT();
+  const th = useTheme();
+  const { days, goal, lang, books, set } = useReader();
+  const now = new Date();
+  const min = minutes(days, now);
+  const run = streak(days, now, goal);
+  const done = books.filter((b) => b.percent >= 1).length;
+  const rows = week(days, now);
+  const top = Math.max(goal, ...rows.map((d) => d.min));
+  return (
+    <View testID="today" style={{ marginHorizontal: 16, marginTop: 8, marginBottom: 14, padding: 14, gap: 10, borderRadius: 16, borderWidth: 1, borderColor: alpha(th.accent, 0.3), backgroundColor: th.surface }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 14 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+          <Text style={{ color: th.muted, fontSize: 13 }}>{tr("today")}</Text>
+          <Text style={{ color: min >= goal ? th.ok : th.text, fontSize: 26, fontWeight: "800" }}>{tr("min", min)}{min >= goal ? " ✓" : ""}</Text>
+          <Text style={{ color: run ? th.second : th.muted, fontSize: 13, fontWeight: "700" }}>{run ? "🔥 " : ""}{tr("streakDays", run)}</Text>
+        </View>
+        <View accessible accessibilityLabel={rows.map((d) => d.min).join(", ")} style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
+          {rows.map((d) => (
+            <View key={+d.day} style={{ alignItems: "center", gap: 3 }}>
+              <View style={{ width: 16, height: 48, borderRadius: 5, justifyContent: "flex-end", backgroundColor: alpha(th.accent, 0.12), overflow: "hidden" }}>
+                <View style={{ height: d.min ? Math.max(4, (48 * d.min) / top) : 0, backgroundColor: d.min >= goal ? th.ok : th.accent }} />
+              </View>
+              <Text style={{ color: th.muted, fontSize: 10 }}>{d.day.toLocaleDateString(lang, { weekday: "narrow" })}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+      <Bar part={Math.min(1, min / goal)} />
+      <View style={[st.wrap, { alignItems: "center" }]}>
+        <Pressable accessibilityRole="button" onPress={() => set({ goal: GOALS[(GOALS.indexOf(goal) + 1) % GOALS.length]! })} style={{ minHeight: 36, justifyContent: "center", flexGrow: 1 }}>
+          <Text style={{ color: th.accent, fontSize: 13, fontWeight: "700" }}>{tr("goal", goal)} ›</Text>
+        </Pressable>
+        {done ? <Text style={{ color: th.muted, fontSize: 13 }}>{tr("finished", done)}</Text> : null}
+      </View>
+    </View>
   );
 }
 
@@ -117,6 +159,7 @@ export function ShelfTab() {
               <Btn icon="clipboard-outline" label={tr("paste")} onPress={() => setPaste(true)} />
               {embedded ? <Btn icon="library-outline" label={tr("fromProgram")} onPress={() => void showHost()} /> : null}
             </View>
+            {books.length ? <TodayCard /> : null}
             <Text style={{ color: th.muted, fontSize: 12, marginHorizontal: 16, marginBottom: 16 }}>{tr("files")}{embedded ? ", PDF" : ""}</Text>
             {note ? <Note text={note.text} busy={note.busy} danger={note.bad} /> : null}
             <Head>{tr("myBooks")}</Head>
@@ -273,15 +316,16 @@ export function SpeedTab() {
 export function SkinsTab() {
   const tr = useT();
   const th = useTheme();
-  const { skin, lang, set } = useReader();
+  const { skin, own, embedded, lang, set, setSkin, followHost } = useReader();
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
       <View style={{ padding: 16, gap: 12 }}>
+        {embedded ? <Btn icon="link-outline" label={tr("asProgram")} on={!own} onPress={followHost} /> : null}
         {SKIN_IDS.map((id) => {
           const x = THEMES[id];
-          const on = id === skin;
+          const on = id === skin && (own || !embedded);
           return (
-            <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => set({ skin: id })} style={{ height: 92, borderRadius: 16, overflow: "hidden", justifyContent: "flex-end", borderColor: on ? th.accent : alpha(x.accent, 0.35), borderWidth: on ? 3 : 1 }}>
+            <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setSkin(id)} style={{ height: 92, borderRadius: 16, overflow: "hidden", justifyContent: "flex-end", borderColor: on ? th.accent : alpha(x.accent, 0.35), borderWidth: on ? 3 : 1 }}>
               <Image source={x.banner} style={st.fill} resizeMode="cover" />
               <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 12, paddingVertical: 6, backgroundColor: alpha(x.bg, 0.85) }}>
                 <Text style={{ color: x.text, fontSize: 15, fontWeight: "800" }}>{x.name[lang] ?? x.name.en}</Text>
@@ -291,10 +335,10 @@ export function SkinsTab() {
           );
         })}
       </View>
-      <Head>{tr("uiLang")}</Head>
-      <View style={[st.wrap, { paddingHorizontal: 16 }]}>
+      {embedded ? null : <Head>{tr("uiLang")}</Head>}
+      {embedded ? null : <View style={[st.wrap, { paddingHorizontal: 16 }]}>
         {(Object.keys(LANGS) as Lang[]).map((l) => <Btn key={l} label={LANGS[l]} on={l === lang} onPress={() => set({ lang: l })} />)}
-      </View>
+      </View>}
     </ScrollView>
   );
 }

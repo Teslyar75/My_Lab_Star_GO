@@ -184,15 +184,16 @@ export function SavedTab() {
 export function SkinsTab() {
   const tr = useT();
   const th = useTheme();
-  const { skin, lang, set } = useCourses();
+  const { skin, own, embedded, lang, set, setSkin, followHost } = useCourses();
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
       <View style={{ padding: 16, gap: 12 }}>
+        {embedded ? <Btn icon="link-outline" label={tr("asProgram")} on={!own} onPress={followHost} /> : null}
         {SKIN_IDS.map((id) => {
           const x = THEMES[id];
-          const on = id === skin;
+          const on = id === skin && (own || !embedded);
           return (
-            <Pressable key={id} accessibilityRole="button" accessibilityLabel={x.name[lang] ?? x.name.en} accessibilityState={{ selected: on }} onPress={() => set({ skin: id })} style={{ height: 92, borderRadius: 16, overflow: "hidden", justifyContent: "flex-end", borderColor: on ? th.accent : alpha(x.accent, 0.35), borderWidth: on ? 3 : 1 }}>
+            <Pressable key={id} accessibilityRole="button" accessibilityLabel={x.name[lang] ?? x.name.en} accessibilityState={{ selected: on }} onPress={() => setSkin(id)} style={{ height: 92, borderRadius: 16, overflow: "hidden", justifyContent: "flex-end", borderColor: on ? th.accent : alpha(x.accent, 0.35), borderWidth: on ? 3 : 1 }}>
               <Image source={x.banner} style={st.fill} resizeMode="cover" />
               <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 12, paddingVertical: 6, backgroundColor: alpha(x.bg, 0.85) }}>
                 <Text style={{ color: x.text, fontSize: 15, fontWeight: "800" }}>{x.name[lang] ?? x.name.en}</Text>
@@ -202,10 +203,10 @@ export function SkinsTab() {
           );
         })}
       </View>
-      <Head>{tr("language")}</Head>
-      <View style={[st.wrap, { paddingHorizontal: 16 }]}>
+      {embedded ? null : <Head>{tr("language")}</Head>}
+      {embedded ? null : <View style={[st.wrap, { paddingHorizontal: 16 }]}>
         {(Object.keys(LANGS) as Lang[]).map((l) => <Btn key={l} label={LANGS[l]} on={l === lang} onPress={() => set({ lang: l })} />)}
-      </View>
+      </View>}
     </ScrollView>
   );
 }

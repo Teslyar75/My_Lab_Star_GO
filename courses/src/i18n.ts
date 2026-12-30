@@ -4,6 +4,7 @@ export type Lang = keyof typeof LANGS;
 
 export const STR = {
   ru: {
+    "asProgram": "Как в программе",
     "courses": "Курсы",
     "search": "Поиск",
     "terms": "Словарик",
@@ -34,6 +35,7 @@ export const STR = {
     "ruOnly": ""
   },
   uk: {
+    "asProgram": "Як у програмі",
     "courses": "Курси",
     "search": "Пошук",
     "terms": "Словничок",
@@ -64,6 +66,7 @@ export const STR = {
     "ruOnly": "Статті написано російською мовою."
   },
   en: {
+    "asProgram": "Same as the program",
     "courses": "Courses",
     "search": "Search",
     "terms": "Glossary",
@@ -94,6 +97,7 @@ export const STR = {
     "ruOnly": "The articles are in Russian."
   },
   de: {
+    "asProgram": "Wie im Programm",
     "courses": "Kurse",
     "search": "Suche",
     "terms": "Glossar",
@@ -124,6 +128,7 @@ export const STR = {
     "ruOnly": "Die Artikel sind auf Russisch."
   },
   es: {
+    "asProgram": "Como en el programa",
     "courses": "Cursos",
     "search": "Buscar",
     "terms": "Glosario",
@@ -154,6 +159,7 @@ export const STR = {
     "ruOnly": "Los artículos están en ruso."
   },
   fr: {
+    "asProgram": "Comme dans le programme",
     "courses": "Cours",
     "search": "Recherche",
     "terms": "Glossaire",
@@ -184,6 +190,7 @@ export const STR = {
     "ruOnly": "Les articles sont en russe."
   },
   it: {
+    "asProgram": "Come nel programma",
     "courses": "Corsi",
     "search": "Cerca",
     "terms": "Glossario",

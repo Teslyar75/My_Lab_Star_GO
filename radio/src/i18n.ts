@@ -12,7 +12,7 @@ const RU = {
   found: "Найдено: {0}", empty: "Станции не найдены", noFavs: "Нажмите «☆» на волне — она появится здесь",
   loading: "Загрузка частот…", errNet: "Нет связи с эфиром. Проверьте интернет.", errStream: "Не удалось открыть поток",
   onAir: "В эфире", silence: "Тишина", waitMeta: "ожидание метаданных эфира…", noMeta: "Название трека здесь недоступно",
-  history: "История эфира", youtube: "Найти на YouTube", uiLang: "Язык интерфейса", close: "Закрыть",
+  history: "История эфира", youtube: "Найти на YouTube", uiLang: "Язык интерфейса", asProgram: "Как в программе", close: "Закрыть",
   play: "Слушать", pause: "Пауза", next: "Следующая волна", prev: "Предыдущая волна", star: "В избранное",
 };
 export type Key = keyof typeof RU;
@@ -29,7 +29,7 @@ const STR: Record<Lang, Record<Key, string>> = {
     found: "Знайдено: {0}", empty: "Станції не знайдено", noFavs: "Натисніть «☆» на хвилі — вона з’явиться тут",
     loading: "Завантаження частот…", errNet: "Немає зв’язку з ефіром. Перевірте інтернет.", errStream: "Не вдалося відкрити потік",
     onAir: "В ефірі", silence: "Тиша", waitMeta: "очікування метаданих ефіру…", noMeta: "Назва треку тут недоступна",
-    history: "Історія ефіру", youtube: "Знайти на YouTube", uiLang: "Мова інтерфейсу", close: "Закрити",
+    history: "Історія ефіру", youtube: "Знайти на YouTube", uiLang: "Мова інтерфейсу", asProgram: "Як у програмі", close: "Закрити",
     play: "Слухати", pause: "Пауза", next: "Наступна хвиля", prev: "Попередня хвиля", star: "В обране",
   },
   en: {
@@ -42,7 +42,7 @@ const STR: Record<Lang, Record<Key, string>> = {
     found: "Found: {0}", empty: "No stations found", noFavs: "Tap “☆” on a wave and it will appear here",
     loading: "Loading frequencies…", errNet: "No connection. Check your internet.", errStream: "Could not open stream",
     onAir: "On air", silence: "Silence", waitMeta: "waiting for stream metadata…", noMeta: "Track title is not available here",
-    history: "On-air history", youtube: "Find on YouTube", uiLang: "Interface language", close: "Close",
+    history: "On-air history", youtube: "Find on YouTube", uiLang: "Interface language", asProgram: "Same as the program", close: "Close",
     play: "Listen", pause: "Pause", next: "Next wave", prev: "Previous wave", star: "Favorite",
   },
   de: {
@@ -55,7 +55,7 @@ const STR: Record<Lang, Record<Key, string>> = {
     found: "Gefunden: {0}", empty: "Keine Sender gefunden", noFavs: "Tippe „☆“ bei einer Welle, dann erscheint sie hier",
     loading: "Frequenzen laden…", errNet: "Keine Verbindung. Prüfe das Internet.", errStream: "Stream konnte nicht geöffnet werden",
     onAir: "On Air", silence: "Stille", waitMeta: "warte auf Stream-Metadaten…", noMeta: "Titelname hier nicht verfügbar",
-    history: "Sendungsverlauf", youtube: "Auf YouTube suchen", uiLang: "Oberflächensprache", close: "Schließen",
+    history: "Sendungsverlauf", youtube: "Auf YouTube suchen", uiLang: "Oberflächensprache", asProgram: "Wie im Programm", close: "Schließen",
     play: "Hören", pause: "Pause", next: "Nächste Welle", prev: "Vorige Welle", star: "Favorit",
   },
   es: {
@@ -68,7 +68,7 @@ const STR: Record<Lang, Record<Key, string>> = {
     found: "Encontrado: {0}", empty: "No se encontraron emisoras", noFavs: "Toca «☆» en una onda y aparecerá aquí",
     loading: "Cargando frecuencias…", errNet: "Sin conexión. Comprueba internet.", errStream: "No se pudo abrir la transmisión",
     onAir: "En directo", silence: "Silencio", waitMeta: "esperando metadatos…", noMeta: "El título no está disponible aquí",
-    history: "Historial de emisión", youtube: "Buscar en YouTube", uiLang: "Idioma de la interfaz", close: "Cerrar",
+    history: "Historial de emisión", youtube: "Buscar en YouTube", uiLang: "Idioma de la interfaz", asProgram: "Como en el programa", close: "Cerrar",
     play: "Escuchar", pause: "Pausa", next: "Onda siguiente", prev: "Onda anterior", star: "Favorita",
   },
   fr: {
@@ -81,7 +81,7 @@ const STR: Record<Lang, Record<Key, string>> = {
     found: "Trouvé : {0}", empty: "Aucune station trouvée", noFavs: "Touchez « ☆ » sur une onde, elle apparaîtra ici",
     loading: "Chargement des fréquences…", errNet: "Pas de connexion. Vérifiez internet.", errStream: "Échec de l’ouverture du flux",
     onAir: "En direct", silence: "Silence", waitMeta: "en attente des métadonnées…", noMeta: "Titre indisponible ici",
-    history: "Historique d’antenne", youtube: "Chercher sur YouTube", uiLang: "Langue de l’interface", close: "Fermer",
+    history: "Historique d’antenne", youtube: "Chercher sur YouTube", uiLang: "Langue de l’interface", asProgram: "Comme dans le programme", close: "Fermer",
     play: "Écouter", pause: "Pause", next: "Onde suivante", prev: "Onde précédente", star: "Favori",
   },
   it: {
@@ -94,7 +94,7 @@ const STR: Record<Lang, Record<Key, string>> = {
     found: "Trovato: {0}", empty: "Nessuna stazione trovata", noFavs: "Tocca «☆» su un’onda e apparirà qui",
     loading: "Caricamento frequenze…", errNet: "Nessuna connessione. Controlla internet.", errStream: "Impossibile aprire lo streaming",
     onAir: "In onda", silence: "Silenzio", waitMeta: "in attesa dei metadati…", noMeta: "Titolo non disponibile qui",
-    history: "Cronologia", youtube: "Cerca su YouTube", uiLang: "Lingua dell’interfaccia", close: "Chiudi",
+    history: "Cronologia", youtube: "Cerca su YouTube", uiLang: "Lingua dell’interfaccia", asProgram: "Come nel programma", close: "Chiudi",
     play: "Ascolta", pause: "Pausa", next: "Onda successiva", prev: "Onda precedente", star: "Preferita",
   },
 };
