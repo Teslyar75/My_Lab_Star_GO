@@ -3,7 +3,7 @@
  *   node shared/icons/icons.mjs <папка New_MyLingoStar> <папка с node_modules, где есть @playwright/test>
  * Рисует SVG в браузере и раскладывает PNG по папкам assets всех четырёх приложений.
  */
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,7 +21,33 @@ const star = (cx, cy, r, fill) => {
   return `<polygon points="${pts}" fill="${fill}" stroke="${fill}" stroke-width="${r * 0.16}" stroke-linejoin="round"/>`;
 };
 const GOLD = "#FFC93C";
-const lobster = `data:image/png;base64,${readFileSync(join(here, "lobster.png")).toString("base64")}`;
+
+/** Поднятая клешня: большой палец и малый с просветом между ними; вторая — отражение. */
+const claw = `<g transform="translate(262 806) rotate(-24)"><path d="M-26 132c-62-16-104-66-104-136 0-78 44-136 112-160 14 44 8 82-14 116 26-4 50-24 64-58 44 32 66 74 62 124-6 66-52 112-120 114z"/></g>`;
+const mirror = (body) => `${body}<g transform="matrix(-1 0 0 1 1024 0)">${body}</g>`;
+const HEAD = "M512 312c140 0 226 84 226 206 0 150-104 292-226 330-122-38-226-180-226-330 0-122 86-206 226-206z";
+const MOUTH = "M386 608c80 34 172 34 252 0-6 92-60 146-126 146s-120-54-126-146z";
+const CUP = `<rect x="176" y="404" width="116" height="236" rx="54"/>`;
+const BAND = `<path d="M238 470C238 300 356 190 512 190s274 110 274 280" fill="none" stroke-width="58" stroke-linecap="round"/>`;
+const whiskers = mirror(`<path d="M452 336C420 226 330 130 176 142" fill="none" stroke-width="30" stroke-linecap="round"/>`);
+/** Омар LobStars: улыбается, в наушниках. */
+const lobster = `<defs>
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FF5A4E"/><stop offset="1" stop-color="#C9122B"/></linearGradient>
+    <linearGradient id="pin" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FF6A58"/><stop offset="1" stop-color="#D3182F"/></linearGradient>
+    <linearGradient id="cup" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#4A5568"/><stop offset="1" stop-color="#131A26"/></linearGradient></defs>
+  <g stroke="#1B2433">${BAND}</g><path d="M262 420C278 300 380 216 512 216" fill="none" stroke="#5B6880" stroke-width="12" stroke-linecap="round"/>
+  <g stroke="#E8323B">${whiskers}</g>
+  <path d="${HEAD}" fill="url(#red)"/>
+  <path d="M356 420c34-44 86-66 150-68" fill="none" stroke="#FF9A8C" stroke-width="22" stroke-linecap="round" opacity=".75"/>
+  ${mirror(`<ellipse cx="350" cy="612" rx="34" ry="22" fill="#FF8A7A" opacity=".8"/>
+    <ellipse cx="424" cy="506" rx="64" ry="76" fill="#fff"/><path d="M362 402c26-24 62-30 94-16" fill="none" stroke="#8E0C20" stroke-width="22" stroke-linecap="round"/>`)}
+  <g fill="#131A26"><circle cx="436" cy="514" r="42"/><circle cx="588" cy="514" r="42"/></g>
+  <g fill="#fff"><circle cx="452" cy="496" r="15"/><circle cx="604" cy="496" r="15"/></g>
+  <path d="${MOUTH}" fill="#6B0719"/><clipPath id="in"><path d="${MOUTH}"/></clipPath>
+  <g clip-path="url(#in)"><path d="M380 600c84 40 180 40 264 0v44c-84 34-180 34-264 0z" fill="#fff"/><ellipse cx="512" cy="752" rx="74" ry="46" fill="#FF6B7D"/></g>
+  <g fill="url(#cup)">${mirror(CUP)}</g>
+  ${mirror(`<rect x="270" y="424" width="44" height="196" rx="22" fill="#0C111A"/><rect x="204" y="468" width="16" height="108" rx="8" fill="#5CFF9D"/>`)}
+  <g fill="url(#pin)">${mirror(claw)}</g>`;
 
 /** Знак в квадрате 1024 вокруг центра 512; ink — цвет белых частей, accent — звезды. */
 const marks = {
@@ -49,14 +75,15 @@ const APPS = {
 const back = (a, r = 0) => `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${a.from}"/><stop offset="1" stop-color="${a.to}"/></linearGradient>
   <radialGradient id="s" cx=".3" cy=".15" r=".8"><stop stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
   <rect width="1024" height="1024" rx="${r}" fill="url(#g)"/><rect width="1024" height="1024" rx="${r}" fill="url(#s)"/>`;
-const art = (id, a) => (id === "player"
-  ? `<image href="${lobster}" x="-154" y="-120" width="1332" height="1332"/>`
-  : marks[id]("#FFFFFF", a.accent ?? GOLD));
 const scaled = (k, body) => `<g transform="translate(${512 - 512 * k} ${512 - 512 * k}) scale(${k})">${body}</g>`;
+const art = (id, a) => (id === "player"
+  ? scaled(1.04, `<g transform="translate(0 -24)">${lobster}</g>`)
+  : marks[id]("#FFFFFF", a.accent ?? GOLD));
 const shadow = (body) => `<g style="filter:drop-shadow(0 14px 18px rgb(0 0 0 / .28))">${body}</g>`;
 /** Одноцветный слой: система красит его сама, звезда у «Языков» — вырез. */
 const mono = (id) => (id === "player"
-  ? `<defs><filter id="w"><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.6 .1 .1 .35 -.25"/></filter></defs><g filter="url(#w)"><image href="${lobster}" x="-154" y="-120" width="1332" height="1332"/></g>`
+  ? scaled(1.04, `<mask id="m"><rect width="1024" height="1024" fill="#fff"/><g fill="#000">${mirror(`<ellipse cx="424" cy="506" rx="50" ry="62"/>`)}<path d="${MOUTH}"/></g></mask>
+      <g mask="url(#m)" fill="#fff" stroke="none"><g stroke="#fff">${BAND}${whiskers}</g>${mirror(CUP)}${mirror(claw)}<path d="${HEAD}"/></g>`)
   : id === "languages"
     ? `<mask id="m"><rect width="1024" height="1024" fill="#fff"/>${star(512, 452, 176, "#000")}</mask><g mask="url(#m)">${marks.languages("#fff", "none", "none")}</g>`
     : marks[id]("#fff", "#fff"));
@@ -66,7 +93,6 @@ const page = await browser.newPage({ viewport: { width: 1024, height: 1024 } });
 async function draw(file, body, size = 1024) {
   await page.setViewportSize({ width: size, height: size });
   await page.setContent(`<style>body{margin:0}svg{display:block}</style><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="${size}" height="${size}">${body}</svg>`);
-  await page.waitForFunction(() => [...document.querySelectorAll("image")].every((i) => i.getBBox().width > 0));
   await page.waitForTimeout(60);
   await page.screenshot({ path: file, omitBackground: true });
 }
