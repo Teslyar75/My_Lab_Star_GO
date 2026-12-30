@@ -2,7 +2,8 @@
 # Разложить общий модуль аккаунта и «Поделиться» по приложениям.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for app in radio mobile reader; do
+for app in radio mobile reader courses; do
+  mkdir -p "$app/src" "$app/tests"
   rm -rf "$app/src/star"
   cp -r shared/star "$app/src/star"
   cp shared/star.test.ts "$app/tests/star.test.ts"

@@ -1,7 +1,7 @@
 /**
  * Ярлыки приложений Star Typing: у каждого свой весёлый персонаж и цвет.
  *   node shared/icons/icons.mjs <папка New_MyLingoStar> <папка с node_modules, где есть @playwright/test>
- * Рисует SVG в браузере и раскладывает PNG по папкам assets всех четырёх приложений.
+ * Рисует SVG в браузере и раскладывает PNG по папкам assets всех пяти приложений.
  */
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -65,6 +65,13 @@ const CHARACTERS = {
  <path d="M188 260a80 80 0 0 1 80-80h16v640h-34c-34 0-62 20-62 54z" fill="#0B7F73"/>
  <path d="M650 180h96v196l-48-40-48 40z" fill="#FF5470"/>
  <g transform="translate(46 0)">${eyes(476,108,1)}<g fill="none" stroke="#2B1B4D" stroke-width="20"><circle cx="404" cy="476" r="98"/><circle cx="620" cy="476" r="98"/><path d="M500 462q12-14 24 0"/></g>${cheeks(620,196,"#FF9E8A")}${mouth(612,.9)}</g>`,
+  courses: `<defs>${lg("o1","#FFF6E0","#FFD08A")}${lg("o2","#C9782F","#8E4A17")}</defs>
+ ${mir(`<path d="M250 470c-74 60-104 210-46 330 60-14 116-60 130-130z" fill="url(#o2)"/><path d="M300 330 246 196l150 66z" fill="url(#o2)"/><rect x="380" y="884" width="92" height="50" rx="25" fill="#FF9A1F"/>`)}
+ <path d="M512 250c176 0 288 116 288 316 0 206-116 344-288 344S224 772 224 566c0-200 112-316 288-316z" fill="url(#o1)"/>
+ ${mir(`<circle cx="404" cy="502" r="112" fill="#fff" stroke="#E8A552" stroke-width="16"/>`)}
+ ${eyes(502,104,1.02)}<path d="M478 580h68l-34 44z" fill="#FF9A1F" stroke="#FF9A1F" stroke-width="14" stroke-linejoin="round"/>${cheeks(652,196,"#FF9E8A")}${mouth(656,.84)}
+ <path d="M330 300c0-40 364-40 364 0v52c-90 46-274 46-364 0z" fill="#22306B"/><path d="M512 92 880 232 512 372 144 232z" fill="#33449A" stroke="#33449A" stroke-width="22" stroke-linejoin="round"/>
+ <path d="M512 232 846 250v150" fill="none" stroke="#FFD75E" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/><path d="M822 396h48l16 96h-80z" fill="#FFD75E"/><circle cx="512" cy="232" r="22" fill="#FFD75E"/>`,
   languages: `<defs>${lg("s1","#FFF07A","#FFC21A")}</defs>
  <path d="M640 96h230a84 84 0 0 1 84 84v96a84 84 0 0 1-84 84h-52l-70 84-6-84h-102a84 84 0 0 1-84-84v-96a84 84 0 0 1 84-84z" fill="#fff"/><text x="755" y="272" font-family="Arial Black,Arial" font-weight="900" font-size="128" text-anchor="middle" fill="#F0431C">Hi!</text>
  <g transform="translate(-40 60)">${star(512,540,330,"url(#s1)")}${eyes(478,92,.98)}${brows(372,88,"#C97A00")}${cheeks(584,176,"#FF9A6A")}${mouth(572,.88)}</g>`,
@@ -78,12 +85,14 @@ const MONO = {
   player: cut(holes(506, 88, 608), `<g stroke="#fff">${BAND}${whiskers}</g>${mir(CUP)}${mir(claw)}<path d="${HEAD}"/>`),
   radio: cut(holes(500, 104, 588, 0.92), `${arm("M190 610c-70-10-100-70-86-130")}<path d="M660 330 770 150" stroke="#fff" stroke-width="24"/>${star(782, 132, 48, "#fff")}<path d="M330 340c0-120 364-120 364 0" fill="none" stroke="#fff" stroke-width="40"/><rect x="172" y="320" width="680" height="540" rx="130"/>`),
   reader: cut(`<g transform="translate(46 0)">${holes(476, 108, 612, 0.9)}</g><path d="M284 180v626M250 806h586" stroke="#000" stroke-width="18"/>`, `${arm("M196 640c-76-6-108-60-96-122")}<rect x="188" y="180" width="648" height="700" rx="80"/>`),
+  courses: cut(`${holes(502, 104, 656, 0.84)}<path d="M330 372c90 46 274 46 364 0" fill="none" stroke="#000" stroke-width="20"/>`, `${mir(`<path d="M250 470c-74 60-104 210-46 330 60-14 116-60 130-130z"/>`)}<path d="M512 250c176 0 288 116 288 316 0 206-116 344-288 344S224 772 224 566c0-200 112-316 288-316z"/><path d="M330 300v52c90 46 274 46 364 0v-52z"/><path d="M512 92 880 232 512 372 144 232z" stroke="#fff" stroke-width="22" stroke-linejoin="round"/><path d="M846 250v150" stroke="#fff" stroke-width="18"/><path d="M822 396h48l16 96h-80z"/>`),
   languages: `${cut(`<g transform="translate(-40 60)">${holes(478, 92, 572, 0.88)}</g><path d="${BUBBLE}" fill="#000" stroke="#000" stroke-width="44"/>`, `<g transform="translate(-40 60)">${star(512, 540, 330, "#fff")}</g>`)}<path d="${BUBBLE}" fill="#fff"/>`,
 };
 const APPS = {
   radio: { dir: join(root, "radio"), from: "#3FD0FF", to: "#1B46E6" },
   reader: { dir: join(root, "reader"), from: "#C46BFF", to: "#5B22DD" },
   player: { dir: join(root, "mobile"), from: "#2EE6B8", to: "#00705F" },
+  courses: { dir: join(root, "courses"), from: "#FF6F9C", to: "#C81E5B" },
   languages: { dir: lingo && resolve(lingo), from: "#FFC02E", to: "#F0431C" },
 };
 
@@ -101,7 +110,7 @@ async function draw(file, body, size = 1024) {
   await page.screenshot({ path: file, omitBackground: true });
 }
 for (const [id, a] of Object.entries(APPS)) {
-  if (!a.dir) continue;
+  if (!a.dir || (process.env.ONLY && process.env.ONLY !== id)) continue;
   const to = (name) => join(a.dir, "assets", name);
   mkdirSync(join(a.dir, "assets"), { recursive: true });
   const body = shadow(CHARACTERS[id]);

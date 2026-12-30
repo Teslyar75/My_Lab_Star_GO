@@ -88,11 +88,13 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o my-lab-star-api.exe ./cmd/ap
 | `mobile/` | проигрыватель LobStars: приложение и модуль «Радиорубки» Star Typing |
 | `radio/` | мобильное радио Star Typing: приложение и модуль |
 | `reader/` | мобильная читалка со скорочтением: приложение и модуль |
+| `courses/` | справочник по курсам Star Typing: теория, шпаргалки, словарик; приложение и модуль |
 | `phone/` | страница установки на телефон |
 
-- `./build-modules.sh <папка>` собирает `radio-module`, `player-module` и `reader-module` для Star Typing (десктоп, сайт, GO).
-- `.github/workflows/phone-apps.yml` собирает четыре APK (радио, проигрыватель, читалка, MyLingoStar) в выпуск `phone-apps` и публикует страницу установки. Нужно один раз включить *Settings → Pages → Source: GitHub Actions*.
+- `./build-modules.sh <папка>` собирает `radio-module`, `player-module`, `reader-module` и `courses-module` для Star Typing (десктоп, сайт, GO).
+- `.github/workflows/phone-apps.yml` собирает пять APK (радио, проигрыватель, читалка, справочник, MyLingoStar) в выпуск `phone-apps` и публикует страницу установки. Нужно один раз включить *Settings → Pages → Source: GitHub Actions*.
 - Переменная репозитория `STAR_TYPING_URL` — адрес сервера Star Typing для приложения языков. Без неё адрес вводят на экране входа.
+- Статьи справочника правят в My_Stamina (`stamina/lounge/courses`), сюда их кладёт `python tools/build_handbook.py <путь>/courses/src/data/handbook.json` оттуда.
 - APK подписаны стандартным ключом шаблона Expo: для магазинов приложений нужен свой ключ.
 
 ### Ключ Jamendo
