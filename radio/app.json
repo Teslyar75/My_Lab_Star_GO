@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.teslyar75.starradio",
-      "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "#03060C" },
+      "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundImage": "./assets/adaptive-back.png", "monochromeImage": "./assets/adaptive-mono.png", "backgroundColor": "#1740E8" },
       "permissions": [
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
@@ -26,7 +26,7 @@
     "web": { "bundler": "metro", "output": "single", "favicon": "./assets/favicon.png" },
     "plugins": [
       ["expo-audio", { "microphonePermission": false, "recordAudioAndroid": false, "enableBackgroundPlayback": true }],
-      ["expo-splash-screen", { "image": "./assets/icon.png", "resizeMode": "contain", "backgroundColor": "#03060C" }],
+      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "resizeMode": "contain", "backgroundColor": "#03060C" }],
       ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }]
     ]
   }

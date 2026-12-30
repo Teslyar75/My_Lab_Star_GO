@@ -29,7 +29,7 @@ for (const [id, name, color] of [["radio", "Star Radio", "#03060C"], ["player", 
   const icon = `${base}icons/${id}.png`;
   fs.writeFileSync(`${dir}/manifest.webmanifest`, JSON.stringify({
     name, short_name: name, start_url: at, scope: at, display: "standalone", background_color: color, theme_color: color,
-    icons: [{ src: icon, sizes: "1024x1024", type: "image/png" }],
+    icons: [{ src: icon, sizes: "1024x1024", type: "image/png", purpose: "any" }, { src: icon, sizes: "1024x1024", type: "image/png", purpose: "maskable" }],
   }));
   const file = `${dir}/index.html`;
   const html = fs.readFileSync(file, "utf8").replace("</head>",
