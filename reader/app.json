@@ -17,7 +17,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundImage": "./assets/adaptive-back.png",
         "monochromeImage": "./assets/adaptive-mono.png",
-        "backgroundColor": "#5320D9"
+        "backgroundColor": "#5B22DD"
       }
     },
     "web": {

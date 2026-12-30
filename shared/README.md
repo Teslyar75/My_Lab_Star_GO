@@ -8,4 +8,4 @@
 - Внутри Star Typing окон нет: пилот уже известен, а «На телефон» есть у программы.
 - MyLingoStar (New_MyLingoStar) берёт отсюда `api.ts`, `parts.tsx`, `texts.ts` и `qr.json`: `bash shared/sync.sh <папка New_MyLingoStar>`. Вход там свой, поэтому `store.ts` и `StarWindows.tsx` не нужны.
 
-`icons/` — ярлыки всех четырёх приложений в одном стиле. Рисует `icons.mjs` (SVG → PNG): `node shared/icons/icons.mjs <папка New_MyLingoStar> <папка, где установлен @playwright/test>`. Кладёт в `assets` каждого приложения `icon.png` (iPhone и страница установки), `adaptive-*.png` (слои Android: знак, фон, одноцветный), `splash-icon.png` и `favicon.png`.
+`icons/` — ярлыки всех четырёх приложений, у каждого свой персонаж. Рисует `icons.mjs` (SVG → PNG): `node shared/icons/icons.mjs <папка New_MyLingoStar> <папка, где установлен @playwright/test>`. Кладёт в `assets` каждого приложения `icon.png` (iPhone и страница установки), `adaptive-*.png` (слои Android: знак, фон, одноцветный), `splash-icon.png` и `favicon.png`.
