@@ -15,7 +15,9 @@
       "package": "com.teslyar75.starreader",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#03060C"
+        "backgroundImage": "./assets/adaptive-back.png",
+        "monochromeImage": "./assets/adaptive-mono.png",
+        "backgroundColor": "#5B22DD"
       }
     },
     "web": {
@@ -28,7 +30,7 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/icon.png",
+          "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
           "backgroundColor": "#03060C"
         }

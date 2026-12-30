@@ -21,7 +21,9 @@
       "package": "com.teslyar75.lobstars",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#060913"
+        "backgroundImage": "./assets/adaptive-back.png",
+        "monochromeImage": "./assets/adaptive-mono.png",
+        "backgroundColor": "#00705F"
       },
       "permissions": [
         "android.permission.FOREGROUND_SERVICE",

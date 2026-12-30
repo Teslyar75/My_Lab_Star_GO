@@ -115,7 +115,7 @@ export default function LoginScreen() {
         >
           <View style={styles.logoWrap}>
             <Image
-              source={require("../../assets/icon.png")}
+              source={require("../../assets/splash-icon.png")}
               style={styles.logoImage}
               resizeMode="cover"
             />
