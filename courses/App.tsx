@@ -56,7 +56,7 @@ function Shell() {
           })}
         </View>
       )}
-      {embedded ? null : <StarWindows app="courses" name="Star Courses" lang={lang} look={th} />}
+      <StarWindows app="courses" name="Star Courses" lang={lang} look={th} />
     </View>
   );
 }

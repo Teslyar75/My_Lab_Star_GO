@@ -66,7 +66,7 @@ function Shell() {
           );
         })}
       </View>
-      {embedded ? null : <StarWindows app="reader" name="Star Reader" lang={lang} look={th} />}
+      <StarWindows app="reader" name="Star Reader" lang={lang} look={th} />
     </View>
   );
 }

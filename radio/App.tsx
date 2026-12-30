@@ -57,7 +57,7 @@ function Shell() {
         })}
       </View>
       {playerOpen ? <PlayerScreen /> : null}
-      {embedded ? null : <StarWindows app="radio" name="Star Radio" lang={lang} look={th} />}
+      <StarWindows app="radio" name="Star Radio" lang={lang} look={th} />
     </View>
   );
 }

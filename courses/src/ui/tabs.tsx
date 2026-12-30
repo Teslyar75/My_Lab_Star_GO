@@ -57,13 +57,11 @@ export function CoursesTab() {
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
       <Banner title={who ? tr("hello", who) : tr("title")} subtitle={tr("subtitle")} />
-      {embedded ? null : (
-        <View style={[st.wrap, { paddingHorizontal: 16, marginBottom: 14 }]}>
-          <Btn icon="person-circle-outline" label={profile?.nickname ?? starText(lang, "account")} onPress={() => show("account")} />
-          <Btn icon="apps-outline" label={starText(lang, "apps")} onPress={() => show("apps")} />
-          <Btn icon="qr-code-outline" label={starText(lang, "share")} onPress={() => show("share")} />
-        </View>
-      )}
+      <View style={[st.wrap, { paddingHorizontal: 16, marginBottom: 14 }]}>
+        {embedded ? null : <Btn icon="person-circle-outline" label={profile?.nickname ?? starText(lang, "account")} onPress={() => show("account")} />}
+        <Btn icon="apps-outline" label={starText(lang, "apps")} onPress={() => show("apps")} />
+        <Btn icon="qr-code-outline" label={starText(lang, "share")} onPress={() => show("share")} />
+      </View>
       {last ? <Btn kind="main" icon="play" label={`${tr("continue")}: ${BOOK.article(last)!.title}`} onPress={() => open(last)} style={{ marginHorizontal: 16, marginBottom: 6 }} /> : null}
       {tr("ruOnly") ? <Text style={{ color: th.muted, fontSize: 13, marginHorizontal: 16, marginTop: 8 }}>{tr("ruOnly")}</Text> : null}
       {BOOK.data.groups.map((g) => (

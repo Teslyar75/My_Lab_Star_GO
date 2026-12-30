@@ -232,16 +232,14 @@ export default function HomeScreen() {
           subtitle="Подборки, тренды, рекомендации и открытия Jamendo"
         />
 
-        {isEmbedded() ? null : (
-          <View style={styles.starRow}>
-            {([["account", "person-circle-outline", account?.nickname ?? text("ru", "account")], ["apps", "apps-outline", text("ru", "apps")], ["share", "qr-code-outline", text("ru", "share")]] as const).map(([id, icon, label]) => (
-              <Pressable key={id} accessibilityRole="button" accessibilityLabel={label} onPress={() => useAccount.getState().show(id)} style={[styles.starBtn, { borderColor: accent }]}>
-                <Ionicons name={icon} size={17} color={accent} />
-                <Text numberOfLines={1} style={{ color: accent, fontSize: 14, fontWeight: "700", flexShrink: 1 }}>{label}</Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
+        <View style={styles.starRow}>
+          {([["account", "person-circle-outline", account?.nickname ?? text("ru", "account")], ["apps", "apps-outline", text("ru", "apps")], ["share", "qr-code-outline", text("ru", "share")]] as const).filter(([id]) => id !== "account" || !isEmbedded()).map(([id, icon, label]) => (
+            <Pressable key={id} accessibilityRole="button" accessibilityLabel={label} onPress={() => useAccount.getState().show(id)} style={[styles.starBtn, { borderColor: accent }]}>
+              <Ionicons name={icon} size={17} color={accent} />
+              <Text numberOfLines={1} style={{ color: accent, fontSize: 14, fontWeight: "700", flexShrink: 1 }}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {importMsg ? <Text style={[styles.importMsg, { color: accent }]}>{importMsg}</Text> : null}

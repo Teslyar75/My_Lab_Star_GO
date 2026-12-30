@@ -114,7 +114,7 @@ export default function RootLayout() {
         />
       </Stack>
       <JamendoAccessModal />
-      {EMBEDDED ? null : <StarWindows app="player" name="LobStars" lang="ru" look={{ ...COLORS, muted: COLORS.textMuted, accent: getSkinAccent(activeSkin) }} />}
+      <StarWindows app="player" name="LobStars" lang="ru" look={{ ...COLORS, muted: COLORS.textMuted, accent: getSkinAccent(activeSkin) }} />
     </SafeAreaProvider>
   );
 }
