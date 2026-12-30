@@ -192,13 +192,14 @@ export function FavsScreen() {
 export function SkinsScreen() {
   const tr = useT();
   const th = useTheme();
-  const { skin, setSkin, lang, setLang } = useRadio();
+  const { skin, setSkin, lang, setLang, embedded, own, followHost } = useRadio();
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
       <View style={{ padding: 16, gap: 12 }}>
+        {embedded ? <View style={{ flexDirection: "row" }}><Pill label={tr("asProgram")} on={!own} onPress={followHost} /></View> : null}
         {SKIN_IDS.map((id) => {
           const x = THEMES[id];
-          const on = id === skin;
+          const on = id === skin && (own || !embedded);
           return (
             <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setSkin(id)}
               style={[s.skin, { borderColor: on ? th.accent : alpha(x.accent, 0.35), borderWidth: on ? 3 : 1 }]}>
@@ -211,11 +212,11 @@ export function SkinsScreen() {
           );
         })}
       </View>
-      <Section title={tr("uiLang")}>
+      {embedded ? null : <Section title={tr("uiLang")}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 16 }}>
           {(Object.keys(LANGS) as Lang[]).map((l) => <Pill key={l} label={LANGS[l]} on={l === lang} onPress={() => setLang(l)} />)}
         </View>
-      </Section>
+      </Section>}
     </ScrollView>
   );
 }

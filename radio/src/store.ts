@@ -24,6 +24,9 @@ type State = {
   ready: boolean;
   embedded: boolean;
   skin: SkinId;
+  /** Внутри программы: скин выбран здесь, а не взят у неё. */
+  own: boolean;
+  hostSkin: SkinId;
   lang: Lang;
   callsign: string;
   tab: Tab;
@@ -46,6 +49,7 @@ type State = {
   go: (tab: Tab, tag?: string) => void;
   openPlayer: (open: boolean) => void;
   setSkin: (skin: SkinId) => void;
+  followHost: () => void;
   setLang: (lang: Lang) => void;
   setVolume: (v: number) => void;
   play: (s: Station) => Promise<void>;
@@ -99,9 +103,9 @@ function drop() {
 
 export const useRadio = create<State>((set, get) => {
   const save = () => {
-    const { skin, lang, favs, recent, volume, station, embedded } = get();
-    // Скин, язык и «Мои волны» встроенного модуля принадлежат программе.
-    const data = embedded ? { recent, volume, station } : { skin, lang, favs, recent, volume, station };
+    const { skin, own, lang, favs, recent, volume, station, embedded } = get();
+    // Язык и «Мои волны» встроенного модуля принадлежат программе, скин — пока не выбрали свой.
+    const data = embedded ? { recent, volume, station, own, skin } : { skin, lang, favs, recent, volume, station };
     void AsyncStorage.setItem(KEY + (embedded ? ":host" : ""), JSON.stringify(data)).catch(() => undefined);
   };
 
@@ -144,6 +148,8 @@ export const useRadio = create<State>((set, get) => {
     ready: false,
     embedded: isEmbedded(),
     skin: "spaceship",
+    own: false,
+    hostSkin: "spaceship",
     lang: deviceLang(),
     callsign: "",
     tab: "air",
@@ -169,7 +175,7 @@ export const useRadio = create<State>((set, get) => {
             recent: Array.isArray(d.recent) ? d.recent : s.recent,
             volume: typeof d.volume === "number" ? d.volume : s.volume,
             station: s.station ?? d.station ?? null,
-            ...(embedded ? {} : {
+            ...(embedded ? (d.own && isSkin(d.skin) ? { own: true, skin: d.skin } : {}) : {
               skin: isSkin(d.skin) ? d.skin : s.skin,
               lang: isLang(d.lang) ? d.lang : s.lang,
               favs: Array.isArray(d.favs) ? d.favs : s.favs,
@@ -185,7 +191,8 @@ export const useRadio = create<State>((set, get) => {
         if (m.type === "pause") get().pause();
         if (m.type !== "context") return;
         set((s) => ({
-          skin: isSkin(m.skin) ? m.skin : s.skin,
+          hostSkin: isSkin(m.skin) ? m.skin : s.hostSkin,
+          skin: isSkin(m.skin) && !s.own ? m.skin : s.skin,
           lang: isLang(m.uiLang) ? m.uiLang : s.lang,
           callsign: typeof m.callsign === "string" ? m.callsign : s.callsign,
           favs: Array.isArray(m.favs) ? (m.favs as Station[]) : s.favs,
@@ -195,7 +202,8 @@ export const useRadio = create<State>((set, get) => {
 
     go: (tab, tag = "") => set({ tab, tag, playerOpen: false }),
     openPlayer: (playerOpen) => set({ playerOpen }),
-    setSkin: (skin) => { set({ skin }); save(); },
+    setSkin: (skin) => { set((s) => ({ skin, own: s.embedded })); save(); },
+    followHost: () => { set((s) => ({ own: false, skin: s.hostSkin })); save(); },
     setLang: (lang) => { set({ lang }); save(); },
     setVolume: (v) => {
       const volume = Math.max(0, Math.min(1, v));

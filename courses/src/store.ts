@@ -10,12 +10,13 @@ export type Tab = "courses" | "search" | "terms" | "saved" | "skins";
 export const FONT = { min: 13, max: 24 };
 
 const KEY = "star_courses_v1";
-type Saved = { skin: SkinId; lang: Lang; font: number; read: string[]; saved: Place[]; last: Place | null };
+type Saved = { skin: SkinId; own: boolean; lang: Lang; font: number; read: string[]; saved: Place[]; last: Place | null };
 
 type State = Saved & {
   ready: boolean;
   embedded: boolean;
   callsign: string;
+  hostSkin: SkinId;
   tab: Tab;
   /** Открытый курс и открытая статья; статья лежит поверх. */
   course: string | null;
@@ -28,7 +29,10 @@ type State = Saved & {
   back: () => boolean;
   markRead: (place: Place) => void;
   toggleSaved: (place: Place) => void;
-  set: (p: Partial<Pick<Saved, "skin" | "lang" | "font">>) => void;
+  /** Внутри программы скин общий с ней, пока здесь не выбрали свой. */
+  setSkin: (skin: SkinId) => void;
+  followHost: () => void;
+  set: (p: Partial<Pick<Saved, "lang" | "font">>) => void;
 };
 
 /** Только то, что ещё есть в справочнике: статью могли убрать или переименовать. */
@@ -40,13 +44,13 @@ export const useCourses = create<State>((set, get) => {
   const save = () => {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
-      const { skin, lang, font, read, saved, last } = get();
-      void AsyncStorage.setItem(KEY, JSON.stringify({ skin, lang, font, read, saved, last })).catch(() => undefined);
+      const { skin, own, lang, font, read, saved, last } = get();
+      void AsyncStorage.setItem(KEY, JSON.stringify({ skin, own, lang, font, read, saved, last })).catch(() => undefined);
     }, 250);
   };
   return {
     ready: false, embedded: isEmbedded(), callsign: "", tab: "courses", course: null, place: null,
-    skin: "spaceship", lang: deviceLang(), font: 16, read: [], saved: [], last: null,
+    skin: "spaceship", own: false, hostSkin: "spaceship", lang: deviceLang(), font: 16, read: [], saved: [], last: null,
 
     init: () => {
       void AsyncStorage.getItem(KEY)
@@ -54,6 +58,7 @@ export const useCourses = create<State>((set, get) => {
           const d = JSON.parse(raw || "{}") as Partial<Saved>;
           set((s) => ({
             skin: isSkin(d.skin) ? d.skin : s.skin,
+            own: s.embedded && d.own === true && isSkin(d.skin),
             lang: isLang(d.lang) ? d.lang : s.lang,
             font: Math.min(FONT.max, Math.max(FONT.min, Number(d.font) || s.font)),
             read: Array.isArray(d.read) ? d.read.filter((x) => typeof x === "string") : [],
@@ -66,7 +71,8 @@ export const useCourses = create<State>((set, get) => {
       return onHostMessage((m) => {
         if (m.type !== "context") return;
         set((s) => ({
-          skin: isSkin(m.skin) ? m.skin : s.skin,
+          hostSkin: isSkin(m.skin) ? m.skin : s.hostSkin,
+          skin: isSkin(m.skin) && !s.own ? m.skin : s.skin,
           lang: isLang(m.uiLang) ? m.uiLang : s.lang,
           callsign: typeof m.callsign === "string" ? m.callsign : s.callsign,
         }));
@@ -92,6 +98,8 @@ export const useCourses = create<State>((set, get) => {
       set((s) => ({ saved: s.saved.some((p) => key(p) === key(place)) ? s.saved.filter((p) => key(p) !== key(place)) : [place, ...s.saved] }));
       save();
     },
+    setSkin: (skin) => { set((s) => ({ skin, own: s.embedded })); save(); },
+    followHost: () => { set((s) => ({ own: false, skin: s.hostSkin })); save(); },
     set: (p) => { set(p); save(); },
   };
 });

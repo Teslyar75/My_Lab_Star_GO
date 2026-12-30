@@ -4,24 +4,29 @@ import type { Place } from "./bookModel";
 import { dropBook, loadBook, saveBook } from "./files";
 import { isEmbedded, onHostMessage, postToHost } from "./host";
 import { deviceLang, isLang, type Lang } from "./i18n";
+import { addSeconds, GOALS, isDays, minutes, type Days } from "./habit";
+import { cleanLook, LOOK, type Look } from "./paper";
 import { isSkin, type SkinId } from "./themes";
 import { countWords, plan as findByRules, type Range, type TrimItem } from "./trim";
 
 export type Tab = "shelf" | "catalog" | "speed" | "skins";
+/** Закладка (to < from) или цитата: предложения абзаца с from по to. */
+export type Mark = { id: string; block: number; from: number; to: number; color: number; note: string; text: string; at: number };
 export type BookMeta = {
   id: string; title: string; author: string; lang: string; words: number;
-  drop: Range[]; place: Place; percent: number; opened: number;
+  drop: Range[]; place: Place; percent: number; opened: number; marks?: Mark[];
 };
 export type Screen = { name: "read" | "edit" | "rsvp" | "measure"; id: string } | { name: "schulte" } | null;
 export type Found = { items: TrimItem[]; by: "ai" | "rules"; agent: string };
 
 const KEY = "star_reader_v1";
-type Saved = { skin: SkinId; lang: Lang; books: BookMeta[]; wpm: number; chunk: number; ramp: boolean; font: number; best: Record<string, number> };
+type Saved = { skin: SkinId; own: boolean; look: Look; goal: number; days: Days; voice: number; lang: Lang; books: BookMeta[]; wpm: number; chunk: number; ramp: boolean; font: number; best: Record<string, number> };
 
 type State = Saved & {
   ready: boolean;
   embedded: boolean;
   callsign: string;
+  hostSkin: SkinId;
   tab: Tab;
   screen: Screen;
   /** Открытая книга: текст держим один. */
@@ -33,7 +38,13 @@ type State = Saved & {
   add: (b: { title: string; author?: string; lang?: string }, text: string) => Promise<BookMeta>;
   patch: (id: string, p: Partial<BookMeta>) => void;
   remove: (id: string) => Promise<void>;
-  set: (p: Partial<Pick<Saved, "skin" | "lang" | "wpm" | "chunk" | "ramp" | "font">>) => void;
+  /** Внутри программы скин общий с ней, пока здесь не выбрали свой. */
+  setSkin: (skin: SkinId) => void;
+  followHost: () => void;
+  setLook: (p: Partial<Look>) => void;
+  /** Прочитано ещё столько секунд; true — цель дня выполнена именно сейчас. */
+  readFor: (seconds: number) => boolean;
+  set: (p: Partial<Pick<Saved, "goal" | "voice" | "lang" | "wpm" | "chunk" | "ramp" | "font">>) => void;
   record: (code: string, value: number, less?: boolean) => boolean;
 };
 
@@ -42,12 +53,12 @@ export const useReader = create<State>((set, get) => {
   const save = () => {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
-      const { skin, lang, books, wpm, chunk, ramp, font, best } = get();
-      void AsyncStorage.setItem(KEY, JSON.stringify({ skin, lang, books, wpm, chunk, ramp, font, best })).catch(() => undefined);
+      const { skin, own, look, goal, days, voice, lang, books, wpm, chunk, ramp, font, best } = get();
+      void AsyncStorage.setItem(KEY, JSON.stringify({ skin, own, look, goal, days, voice, lang, books, wpm, chunk, ramp, font, best })).catch(() => undefined);
     }, 250);
   };
   return {
-    ready: false, embedded: isEmbedded(), skin: "spaceship", lang: deviceLang(), callsign: "", tab: "shelf", screen: null, text: null,
+    ready: false, embedded: isEmbedded(), skin: "spaceship", own: false, hostSkin: "spaceship", look: LOOK, goal: 20, days: {}, voice: 1, lang: deviceLang(), callsign: "", tab: "shelf", screen: null, text: null,
     books: [], wpm: 250, chunk: 1, ramp: false, font: 18, best: {},
 
     init: () => {
@@ -56,6 +67,9 @@ export const useReader = create<State>((set, get) => {
           const d = JSON.parse(raw || "{}") as Partial<Saved>;
           set((s) => ({
             skin: isSkin(d.skin) ? d.skin : s.skin,
+            own: s.embedded && d.own === true && isSkin(d.skin),
+            look: cleanLook(d.look), goal: GOALS.includes(d.goal as number) ? d.goal! : s.goal, days: isDays(d.days) ? d.days : {},
+            voice: Math.min(2, Math.max(0.5, Number(d.voice) || 1)),
             lang: isLang(d.lang) ? d.lang : s.lang,
             books: Array.isArray(d.books) ? d.books : [],
             wpm: Number(d.wpm) || s.wpm, chunk: Number(d.chunk) || s.chunk, ramp: !!d.ramp, font: Number(d.font) || s.font, best: d.best ?? {},
@@ -66,7 +80,8 @@ export const useReader = create<State>((set, get) => {
       return onHostMessage((m) => {
         if (m.type !== "context") return;
         set((s) => ({
-          skin: isSkin(m.skin) ? m.skin : s.skin,
+          hostSkin: isSkin(m.skin) ? m.skin : s.hostSkin,
+          skin: isSkin(m.skin) && !s.own ? m.skin : s.skin,
           lang: isLang(m.uiLang) ? m.uiLang : s.lang,
           callsign: typeof m.callsign === "string" ? m.callsign : s.callsign,
         }));
@@ -96,6 +111,18 @@ export const useReader = create<State>((set, get) => {
       set((s) => ({ books: s.books.filter((b) => b.id !== id), text: s.text?.id === id ? null : s.text }));
       save();
       await dropBook(id).catch(() => undefined);
+    },
+    setSkin: (skin) => { set((s) => ({ skin, own: s.embedded })); save(); },
+    followHost: () => { set((s) => ({ own: false, skin: s.hostSkin })); save(); },
+    setLook: (p) => { set((s) => ({ look: { ...s.look, ...p } })); save(); },
+    readFor: (seconds) => {
+      const { days, goal } = get();
+      const now = new Date();
+      const was = minutes(days, now);
+      const next = addSeconds(days, now, seconds);
+      set({ days: next });
+      save();
+      return was < goal && minutes(next, now) >= goal;
     },
     set: (p) => { set(p); save(); },
     record: (code, value, less = false) => {

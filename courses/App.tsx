@@ -44,8 +44,7 @@ function Shell() {
       {place ? <ArticleScreen key={key(place)} place={place} /> : null}
       {place ? null : (
         <View accessibilityRole="tablist" style={{ flexDirection: "row", backgroundColor: th.surface, borderTopWidth: 1, borderTopColor: alpha(th.accent, 0.25), paddingTop: 8, paddingBottom: Math.max(insets.bottom, 8) }}>
-          {/* Внутри программы скин и язык общие с ней: выбирать их отдельно не нужно. */}
-          {TABS.filter((x) => !(embedded && x.id === "skins")).map((x) => {
+          {TABS.map((x) => {
             const on = x.id === tab;
             const color = on ? th.accent : th.muted;
             return (
