@@ -2,7 +2,8 @@
 type Names = Record<string, string>;
 export type Article = { id: string; title: string; text: string; module?: string };
 export type Course = { id: string; title: Names; lessons: Article[]; extra: Article[]; terms: [term: string, meaning: string][] };
-export type Handbook = { groups: { title: Names; courses: Course[] }[] };
+/** version — отпечаток содержания: по нему программа узнаёт устаревшую сборку. */
+export type Handbook = { version: string; groups: { title: Names; courses: Course[] }[] };
 export type Place = { course: string; article: string };
 export type Hit = Place & { title: string; snippet: string; score: number };
 export type Term = { course: string; term: string; meaning: string };
