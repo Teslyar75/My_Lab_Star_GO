@@ -146,7 +146,7 @@ export function ReadScreen({ id }: { id: string }) {
       {note ? <Tip text={tr(note)} danger={note === "fail" || note === "noVoice"} /> : null}
       <LookSheet open={viewOpen} onClose={() => setViewOpen(false)} />
       <ContentsSheet open={contents} onClose={(tab) => setContents(tab ?? null)} book={book} meta={meta} onGo={go} onDelete={(m) => patch(id, { marks: marks.filter((x) => x.id !== m) })} />
-      <QuoteSheet row={quote} book={book} title={meta.title} onClose={() => setQuote(null)} onSave={save} onListen={listen} />
+      <QuoteSheet row={quote} book={book} lang={lang} title={meta.title} onClose={() => setQuote(null)} onSave={save} onListen={listen} />
     </View>
   );
 }
