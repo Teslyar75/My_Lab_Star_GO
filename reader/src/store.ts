@@ -20,7 +20,7 @@ export type Screen = { name: "read" | "edit" | "rsvp" | "measure"; id: string } 
 export type Found = { items: TrimItem[]; by: "ai" | "rules"; agent: string };
 
 const KEY = "star_reader_v1";
-type Saved = { skin: SkinId; own: boolean; look: Look; goal: number; days: Days; voice: number; lang: Lang; books: BookMeta[]; wpm: number; chunk: number; ramp: boolean; font: number; best: Record<string, number> };
+type Saved = { skin: SkinId; own: boolean; look: Look; goal: number; days: Days; voice: number; lang: Lang; books: BookMeta[]; wpm: number; chunk: number; ramp: boolean; tr: boolean; font: number; best: Record<string, number> };
 
 type State = Saved & {
   ready: boolean;
@@ -44,7 +44,7 @@ type State = Saved & {
   setLook: (p: Partial<Look>) => void;
   /** Прочитано ещё столько секунд; true — цель дня выполнена именно сейчас. */
   readFor: (seconds: number) => boolean;
-  set: (p: Partial<Pick<Saved, "goal" | "voice" | "lang" | "wpm" | "chunk" | "ramp" | "font">>) => void;
+  set: (p: Partial<Pick<Saved, "goal" | "voice" | "lang" | "wpm" | "chunk" | "ramp" | "tr" | "font">>) => void;
   record: (code: string, value: number, less?: boolean) => boolean;
 };
 
@@ -53,13 +53,13 @@ export const useReader = create<State>((set, get) => {
   const save = () => {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
-      const { skin, own, look, goal, days, voice, lang, books, wpm, chunk, ramp, font, best } = get();
-      void AsyncStorage.setItem(KEY, JSON.stringify({ skin, own, look, goal, days, voice, lang, books, wpm, chunk, ramp, font, best })).catch(() => undefined);
+      const { skin, own, look, goal, days, voice, lang, books, wpm, chunk, ramp, tr, font, best } = get();
+      void AsyncStorage.setItem(KEY, JSON.stringify({ skin, own, look, goal, days, voice, lang, books, wpm, chunk, ramp, tr, font, best })).catch(() => undefined);
     }, 250);
   };
   return {
     ready: false, embedded: isEmbedded(), skin: "spaceship", own: false, hostSkin: "spaceship", look: LOOK, goal: 20, days: {}, voice: 1, lang: deviceLang(), callsign: "", tab: "shelf", screen: null, text: null,
-    books: [], wpm: 250, chunk: 1, ramp: false, font: 18, best: {},
+    books: [], wpm: 250, chunk: 1, ramp: false, tr: false, font: 18, best: {},
 
     init: () => {
       void AsyncStorage.getItem(KEY)
@@ -72,7 +72,7 @@ export const useReader = create<State>((set, get) => {
             voice: Math.min(2, Math.max(0.5, Number(d.voice) || 1)),
             lang: isLang(d.lang) ? d.lang : s.lang,
             books: Array.isArray(d.books) ? d.books : [],
-            wpm: Number(d.wpm) || s.wpm, chunk: Number(d.chunk) || s.chunk, ramp: !!d.ramp, font: Number(d.font) || s.font, best: d.best ?? {},
+            wpm: Number(d.wpm) || s.wpm, chunk: Number(d.chunk) || s.chunk, ramp: !!d.ramp, tr: d.tr === true, font: Number(d.font) || s.font, best: d.best ?? {},
           }));
         })
         .catch(() => undefined)

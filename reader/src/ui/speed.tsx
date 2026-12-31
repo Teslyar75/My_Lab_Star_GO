@@ -6,14 +6,28 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { frameAt, frameMs, frameText, prevSentence, Ramp, tokenize } from "../rsvp";
 import { useReader } from "../store";
 import { alpha } from "../themes";
+import { bare } from "../translate";
+import { useWords } from "../useWords";
 import { Bar, Btn, IconBtn, Note, st, TopBar, useT, useTheme } from "./kit";
 import { useBook } from "./reading";
 
 const clampWpm = (v: number) => Math.max(100, Math.min(1000, Math.round(v / 10) * 10));
 
+/** Сколько кадров переводим вперёд. */
+const AHEAD = 24;
+function ahead(words: ReturnType<typeof tokenize>, from: number, chunk: number, n: number): string[] {
+  const out: string[] = [];
+  for (let i = from; i < words.length && out.length < n;) {
+    const f = frameAt(words, i, chunk);
+    out.push(bare(frameText(words, f).text));
+    i = f[f.length - 1]! + 1;
+  }
+  return out;
+}
+
 export function RsvpScreen({ id }: { id: string }) {
   const data = useBook(id);
-  const { open, patch, set, wpm, chunk, ramp } = useReader();
+  const { open, patch, set, wpm, chunk, ramp, tr: trOn } = useReader();
   const tr = useT();
   const th = useTheme();
   const bottom = useSafeAreaInsets().bottom;
@@ -61,10 +75,23 @@ export function RsvpScreen({ id }: { id: string }) {
     return () => { clearTimeout(timer); keep(); };
   }, [on, words, chunk]);
 
+  // Перевод кадра: сейчас нужен один, но запрашиваем и ближайшие — к своему кадру они успеют прийти.
+  const sample = useMemo(() => words.slice(0, 400).map((w) => w.text).join(" "), [words]);
+  const dict = useWords(sample, data?.meta.lang ?? "");
+  const frame = words.length ? frameAt(words, Math.min(at, words.length - 1), chunk) : [];
+  const said = frame.length ? bare(frameText(words, frame).text) : "";
+  useEffect(() => {
+    if (!dict || !trOn || !frame.length) return;
+    // Пополняем запас, когда он наполовину кончился: иначе на каждый кадр уходил бы свой запрос.
+    const next = ahead(words, at, chunk, AHEAD);
+    if (next.slice(0, AHEAD / 2).some((w) => w && dict.get(w) === undefined)) dict.want(next);
+  }, [dict, trOn, at, chunk]);
+
   if (!data) return <Note busy text={tr("loading")} />;
   const back = () => { setOn(false); keep(); void open({ name: "read", id }); };
   if (!words.length) return <View style={{ flex: 1, backgroundColor: th.bg }}><TopBar title={tr("rsvp")} onBack={back} /><Note text={tr("emptyBook")} /></View>;
-  const { text, orp } = frameText(words, frameAt(words, Math.min(at, words.length - 1), chunk));
+  const { text, orp } = frameText(words, frame);
+  const shown = dict && trOn ? dict.get(said) || (dict.failed && !on ? tr("noTr") : " ") : "";
   const size = Math.max(22, Math.min(40, 460 / Math.max(10, text.length)));
   const line = { fontSize: size, lineHeight: size * 1.4, fontWeight: "700" as const };
 
@@ -79,6 +106,7 @@ export function RsvpScreen({ id }: { id: string }) {
           <Text style={[line, { color: th.second }]}>{text[orp]}</Text>
           <Text numberOfLines={1} style={[line, { flex: 1, color: th.text }]}>{text.slice(orp + 1)}</Text>
         </View>
+        {shown ? <Text testID="word-tr" numberOfLines={2} style={{ color: th.accent, textAlign: "center", marginTop: 14, paddingHorizontal: 16, minHeight: 52, fontSize: 20, lineHeight: 26, fontWeight: "600" }}>{shown}</Text> : null}
         <Text style={{ color: th.muted, textAlign: "center", marginTop: 14, fontSize: 14 }}>{tr("wpm", now)}</Text>
       </Pressable>
       <View style={{ gap: 10, padding: 16, paddingBottom: bottom + 14, backgroundColor: th.surface, borderTopWidth: 1, borderTopColor: alpha(th.accent, 0.25) }}>
@@ -96,6 +124,7 @@ export function RsvpScreen({ id }: { id: string }) {
           <Text style={{ color: th.muted, fontSize: 14 }}>{tr("atOnce")}</Text>
           {[1, 2, 3].map((n) => <Btn key={n} label={String(n)} on={chunk === n} onPress={() => set({ chunk: n })} />)}
           <Btn icon="trending-up" label={tr("ramp")} on={ramp} onPress={() => set({ ramp: !ramp })} />
+          {dict ? <Btn icon="language" label={tr("wordTr")} on={trOn} onPress={() => set({ tr: !trOn })} /> : null}
         </View>
       </View>
     </View>

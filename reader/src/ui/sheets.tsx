@@ -9,6 +9,8 @@ import { FACES, faceOf, inkOf, MARKS, MODES, PAPERS, tint } from "../paper";
 import { sentences } from "../sentences";
 import { useReader, type BookMeta, type Mark } from "../store";
 import { alpha } from "../themes";
+import { wordsOf } from "../translate";
+import { useWords } from "../useWords";
 import type { Sleep } from "../voice";
 import { Btn, IconBtn, Note, st, useT, useTheme, type IconName } from "./kit";
 import { Sheet } from "./tabs";
@@ -125,12 +127,12 @@ export function ContentsSheet({ open, onClose, book, meta, onGo, onDelete }: {
 }
 
 /** Абзац под пальцем: выбрать предложения, цвет, заметку; поставить закладку, поделиться, слушать отсюда. */
-export function QuoteSheet({ row, book, onClose, onSave, onListen, title }: {
-  row: number | null; book: BookText; onClose: () => void; onSave: (m: Omit<Mark, "id" | "at">) => void; onListen: (row: number, sent: number) => void; title: string;
+export function QuoteSheet({ row, book, lang, onClose, onSave, onListen, title }: {
+  row: number | null; book: BookText; lang: string; onClose: () => void; onSave: (m: Omit<Mark, "id" | "at">) => void; onListen: (row: number, sent: number) => void; title: string;
 }) {
-  return row === null ? null : <Quote key={row} row={row} book={book} onClose={onClose} onSave={onSave} onListen={onListen} title={title} />;
+  return row === null ? null : <Quote key={row} row={row} book={book} lang={lang} onClose={onClose} onSave={onSave} onListen={onListen} title={title} />;
 }
-function Quote({ row, book, onClose, onSave, onListen, title }: React.ComponentProps<typeof QuoteSheet> & { row: number }) {
+function Quote({ row, book, lang, onClose, onSave, onListen, title }: React.ComponentProps<typeof QuoteSheet> & { row: number }) {
   const tr = useT();
   const th = useTheme();
   const block = book.shown[row]!;
@@ -139,6 +141,9 @@ function Quote({ row, book, onClose, onSave, onListen, title }: React.ComponentP
   const [color, setColor] = useState(0);
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState(false);
+  const dict = useWords(book.all[block]!, lang);
+  const [word, setWord] = useState<string | null>(null);         // не null — касание переводит слово, а не отмечает фразу
+  const ask = (w: string) => { setWord(w); dict?.want([w]); };
   const text = list.slice(range[0], range[1] + 1).join("").trim();
   // Отмеченное — всегда сплошной кусок: первое касание начинает заново, второе продлевает.
   const pick = (i: number) => setRange(([a, b]) => (a === b && i !== a ? [Math.min(a, i), Math.max(a, i)] : [i, i]));
@@ -154,13 +159,17 @@ function Quote({ row, book, onClose, onSave, onListen, title }: React.ComponentP
   return (
     <Sheet open title={tr("quote")} onClose={onClose}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: 0, gap: 12 }}>
-        <Text style={{ color: th.muted, fontSize: 13 }}>{tr("quoteHint")}</Text>
+        {dict ? <Btn icon="language" label={tr("wordTr")} on={word !== null} onPress={() => setWord(word === null ? "" : null)} /> : null}
+        <Text style={{ color: th.muted, fontSize: 13 }}>{tr(word === null ? "quoteHint" : "tapWord")}</Text>
+        {word ? <Text testID="word-tr" accessibilityLiveRegion="polite" style={{ color: th.text, fontSize: 17, lineHeight: 24 }}><Text style={{ color: th.accent, fontWeight: "800" }}>{word}</Text> — {dict?.get(word) || (dict?.failed || dict?.get(word) === "" ? tr("noTr") : "…")}</Text> : null}
         <View style={{ gap: 4 }}>
           {list.map((s, i) => {
             const on = i >= range[0] && i <= range[1];
             return (
-              <Pressable key={i} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => pick(i)} style={{ borderRadius: 8, padding: 8, backgroundColor: on ? tint(color) : "transparent" }}>
-                <Text style={{ color: th.text, fontSize: 15, lineHeight: 21 }}>{s.trim()}</Text>
+              <Pressable key={i} accessibilityRole="checkbox" accessibilityState={{ checked: on }} disabled={word !== null} onPress={() => pick(i)} style={{ borderRadius: 8, padding: 8, backgroundColor: on ? tint(color) : "transparent" }}>
+                <Text style={{ color: th.text, fontSize: word === null ? 15 : 18, lineHeight: word === null ? 21 : 32 }}>
+                  {word === null ? s.trim() : wordsOf(s.trim()).map((p, k) => (k % 2 ? <Text key={k} accessibilityRole="button" onPress={() => ask(p)} style={p === word ? { color: th.accent, fontWeight: "800" } : undefined}>{p}</Text> : p))}
+                </Text>
               </Pressable>
             );
           })}

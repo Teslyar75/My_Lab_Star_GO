@@ -94,6 +94,7 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o my-lab-star-api.exe ./cmd/ap
 - `./build-modules.sh <папка>` собирает `radio-module`, `player-module`, `reader-module` и `courses-module` для Star Typing (десктоп, сайт, GO).
 - `.github/workflows/phone-apps.yml` собирает пять APK (радио, проигрыватель, читалка, справочник, MyLingoStar) в выпуск `phone-apps` и публикует страницу установки. Нужно один раз включить *Settings → Pages → Source: GitHub Actions*.
 - Переменная репозитория `STAR_TYPING_URL` — адрес сервера Star Typing для приложения языков. Без неё адрес вводят на экране входа.
+- Читалка переводит слова на язык интерфейса: внутри Star Typing — через программу (`/api/reader/word-tr-batch`), на телефоне — через Google Translate. По умолчанию выключено; пока включено, слова книги уходят в сервис перевода.
 - Статьи справочника правят в My_Stamina (`stamina/lounge/courses`), сюда их кладёт `python tools/build_handbook.py <путь>/courses/src/data/handbook.json` оттуда.
 - APK подписаны стандартным ключом шаблона Expo: для магазинов приложений нужен свой ключ.
 
